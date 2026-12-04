@@ -1,3 +1,4 @@
+import { clamp } from '../utils/geometry';
 import type { Point } from '../utils/geometry';
 
 interface Box extends Point {
@@ -9,7 +10,7 @@ interface PointerShape {
   /** Where the pointer leaves the bubble. */
   edge: Point;
   tip: Point;
-  /** The two corners of the wedge where it meets the bubble: pushed a little inside the edge, so the wedge overlaps the bubble's body. */
+  /** The two corners of the wedge's base. Both lie inside the bubble's body, so only a triangle shows outside it. */
   joint: [Point, Point];
   /** Unit vector from the bubble's centre toward the tip. */
   direction: Point;
@@ -17,6 +18,8 @@ interface PointerShape {
   length: number;
 }
 
+/** Corner radius of a speech bubble; matches `.bubble`'s border-radius in App.css. */
+export const SPEECH_RADIUS = 14;
 const BURST_SPIKES = 14;
 /** Radii of a shout's burst as shares of half the bubble's size: spike tips, and the notches between them. */
 const BURST_OUTER = 0.98;
@@ -55,17 +58,52 @@ export function pointerShape(box: Box, tip: Point, burst = false): PointerShape 
 
   const edge = { x: centre.x + direction.x * reach, y: centre.y + direction.y * reach };
   const half = Math.min(16, Math.max(4, Math.min(box.width, box.height) * 0.16));
-  const normal = { x: -direction.y, y: direction.x };
-  const shifted = (from: Point, along: number, across: number): Point => ({
-    x: from.x + direction.x * along + normal.x * across,
-    y: from.y + direction.y * along + normal.y * across,
-  });
 
   return {
     edge,
     tip,
-    joint: [shifted(edge, -4, half), shifted(edge, -4, -half)],
+    joint: burst ? burstJoint(box, edge, direction, half) : boxJoint(box, edge, tip, half),
     direction,
     length: distance - reach,
   };
+}
+
+/** The ends of a wedge base of half-width `half`, centred on `at`, across the unit vector `along`. */
+function baseAcross(at: Point, along: Point, half: number): [Point, Point] {
+  return [
+    { x: at.x - along.y * half, y: at.y + along.x * half },
+    { x: at.x + along.y * half, y: at.y - along.x * half },
+  ];
+}
+
+/**
+ * A rounded box's wedge base: centred far enough in from every side (and so
+ * from the rounded corners) that neither end can stick out, and turned to face
+ * the tip from there.
+ */
+function boxJoint(box: Box, edge: Point, tip: Point, half: number): [Point, Point] {
+  const inset = Math.max(half, SPEECH_RADIUS) + 2;
+  const insetX = Math.min(inset, box.width / 2);
+  const insetY = Math.min(inset, box.height / 2);
+  const at = {
+    x: clamp(edge.x, box.x + insetX, box.x + box.width - insetX),
+    y: clamp(edge.y, box.y + insetY, box.y + box.height - insetY),
+  };
+  const distance = Math.hypot(tip.x - at.x, tip.y - at.y);
+  return baseAcross(at, { x: (tip.x - at.x) / distance, y: (tip.y - at.y) / distance }, half);
+}
+
+/** A burst's wedge base: stepped in from the edge until both ends are within the notches. */
+function burstJoint(box: Box, edge: Point, direction: Point, half: number): [Point, Point] {
+  const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const limit = BURST_INNER * Math.cos(Math.PI / BURST_SPIKES);
+  const inside = (p: Point) =>
+    Math.hypot((p.x - centre.x) / (box.width / 2), (p.y - centre.y) / (box.height / 2)) <= limit;
+  const reach = Math.hypot(edge.x - centre.x, edge.y - centre.y);
+  for (let depth = 4; depth < reach; depth += 2) {
+    const at = { x: edge.x - direction.x * depth, y: edge.y - direction.y * depth };
+    const joint = baseAcross(at, direction, half);
+    if (joint.every(inside)) return joint;
+  }
+  return baseAcross(centre, direction, half);
 }

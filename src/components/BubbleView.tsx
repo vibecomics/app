@@ -5,7 +5,7 @@ import type { Bubble } from '../types/comic';
 import { usePointerDrag } from '../utils/drag';
 import { CORNERS, clamp, pointerPercent, resizeBox, round1 } from '../utils/geometry';
 import type { Point } from '../utils/geometry';
-import { burstPoints, pointerShape } from './bubbleShape';
+import { burstPoints, pointerShape, SPEECH_RADIUS } from './bubbleShape';
 import CornerHandle from './CornerHandle';
 
 const INK = '#111';
@@ -107,8 +107,6 @@ function Pointer({ bubble, canvasSize }: { bubble: Bubble; canvasSize: Props['ca
   );
 }
 
-/** Corner radius of a speech bubble; matches `.bubble`'s border-radius in App.css. */
-const SPEECH_RADIUS = 14;
 /** Twice the 2px outline's half-width: the ink is stroked this wide, then the white is filled over it. */
 const OUTLINE_WIDTH = 4;
 
