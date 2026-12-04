@@ -730,3 +730,16 @@ generated from the JSDoc.
 - **Tests** (`src/cli/cli.test.ts`) run the real CLI against
   `src/cli/testing/fakeGoogle.ts`, an in-memory `fetch` standing in for Google's
   OAuth and Drive endpoints.
+
+**Rendering to images.** `vibecomics render [all|pages|panels]` (`src/cli/render.ts`)
+writes PNGs that match the preview screen, by running the same `PageSheet` component
+rather than a second renderer. `src/render/page.tsx` is bundled for the browser
+(`scripts/build/render-assets.mjs`, with `storage/activeBackend` swapped for
+`src/render/storageShim.ts`) and embedded in `vibecomics.mjs`. At run time the CLI
+serves it and the project's images on a loopback port, drives an installed Chrome
+over `--remote-debugging-pipe` (`src/cli/chrome.ts`, no packages), and screenshots
+the page sheet and each panel canvas. The page is laid out `--width` CSS pixels wide
+(default 800) and captured at `--scale` (default 3): bubble borders, pointers and
+font limits are fixed pixel sizes, so only the width changes the look. Fonts are the
+machine's own, as in the browser. Each PNG carries the pixels per inch of the
+comic's page size (`src/cli/pngDpi.ts`), for stitching into a PDF.

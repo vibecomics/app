@@ -106,7 +106,8 @@ const CONVENTIONS = [
   '  Drive it needs the access token, kept private to the page. To read an image, call',
   '  `media.download(id)` (it returns a data URL; the command line',
   '  saves it to a file instead, `--out file`); to look at the result on the page in the app,',
-  '  `page.preview()` and take a screenshot (the command line has no preview). Never',
+  '  `page.preview()` and take a screenshot (on the command line, `vibecomics render` writes PNGs',
+  '  of pages and panels as the preview draws them; it needs Chrome). Never',
   '  invent image URLs.',
 ];
 

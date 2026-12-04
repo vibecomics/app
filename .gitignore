@@ -31,3 +31,6 @@ public/api.txt
 src/cli/commands.gen.ts
 public/vibecomics.mjs
 public/vibecomics-generate.mjs
+
+# Default output of "vibecomics render"
+/render/

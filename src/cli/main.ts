@@ -22,6 +22,8 @@ import {
   overview,
 } from './help';
 import { createNodeSession } from './nodeSession';
+import { RENDER_HELP, parseRenderOptions, renderProject } from './render';
+import type { RenderAssets } from './render';
 import { StateStore, stateDir } from './state';
 
 export interface CliIo {
@@ -32,6 +34,8 @@ export interface CliIo {
   stderr: (text: string) => void;
   /** The Google device OAuth client baked into this build, or null. */
   deviceClient: DeviceClient | null;
+  /** The render page's bundle; absent where the CLI was built without it (tests). */
+  renderAssets?: RenderAssets;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
 }
@@ -107,6 +111,23 @@ function savePanelBriefImages(
   return brief;
 }
 
+/**
+ * Restore the connections, then open the project named by --project, or else load the one already
+ * open (when the command needs it).
+ */
+async function loadSession(
+  session: ReturnType<typeof createNodeSession>,
+  api: ReturnType<typeof createComicBuilder>,
+  project: string | true | undefined,
+  needsProject: boolean
+): Promise<void> {
+  await session.prepare(needsProject && project === undefined);
+  if (typeof project === 'string') {
+    const opened = await api.storage.openProject(project);
+    if (!opened.ok) throw new Error(opened.error);
+  }
+}
+
 async function run(argv: string[], io: CliIo): Promise<number | void> {
   const { positional, flags } = parseArgv(argv);
   const [first, second, ...rest] = positional;
@@ -123,6 +144,7 @@ async function run(argv: string[], io: CliIo): Promise<number | void> {
       return io.stdout(`${commandHelp(spec)}\n`);
     }
     if (isNamespace(namespace)) return io.stdout(`${namespaceHelp(namespace)}\n`);
+    if (namespace === 'render') return io.stdout(`${RENDER_HELP}\n`);
     if (namespace === 'auth') return io.stdout(`${AUTH_HELP}\n`);
     throw new UsageError(`No namespace "${namespace}". See: vibecomics help`);
   }
@@ -145,6 +167,25 @@ async function run(argv: string[], io: CliIo): Promise<number | void> {
     throw new UsageError('Usage: vibecomics auth login [--wait] | status | logout');
   }
 
+  // ---- render ---------------------------------------------------------------------
+  if (first === 'render') {
+    if (flags.has('help')) return io.stdout(`${RENDER_HELP}\n`);
+    const options = parseRenderOptions(positional.slice(1), flags, io.cwd, io.env);
+    if (!io.renderAssets) throw new Error('This build of vibecomics cannot render.');
+    const api = createComicBuilder(session.deps);
+    await loadSession(session, api, flags.get('project'), true);
+    const files = await renderProject(
+      session.deps.getProject()!,
+      options,
+      io.renderAssets,
+      (id) => api.media.download(id),
+      (file) => io.stderr(`wrote ${file}\n`)
+    );
+    await session.finish();
+    io.stdout(json({ ok: true, files }));
+    return 0;
+  }
+
   // ---- API commands ---------------------------------------------------------------
   const spec = second ? findCommand(`${first}.${second}`) : undefined;
   if (!spec) {
@@ -162,13 +203,7 @@ async function run(argv: string[], io: CliIo): Promise<number | void> {
 
   const args = buildArgs(spec, { positional: rest, flags }, io.cwd);
   const api = createComicBuilder(session.deps);
-  const project = flags.get('project');
-
-  await session.prepare(!WITHOUT_PROJECT.has(spec.path) && project === undefined);
-  if (typeof project === 'string') {
-    const opened = await api.storage.openProject(project);
-    if (!opened.ok) throw new Error(opened.error);
-  }
+  await loadSession(session, api, flags.get('project'), !WITHOUT_PROJECT.has(spec.path));
 
   const [namespace, name] = spec.path.split('.');
   const fn = (api as unknown as Record<string, Record<string, (...a: unknown[]) => unknown>>)[

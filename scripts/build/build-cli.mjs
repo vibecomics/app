@@ -12,9 +12,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { googleDefines } from './read-env.mjs';
+import { buildRenderAssets } from './render-assets.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const esbuild = createRequire(path.join(ROOT, 'package.json'))('esbuild');
+
+const renderAssets = await buildRenderAssets();
 
 const BUNDLES = [
   // The full command line.
@@ -32,7 +35,10 @@ for (const { entry, out } of BUNDLES) {
     platform: 'node',
     format: 'esm',
     target: 'node20',
-    define: googleDefines(),
+    define: {
+      ...googleDefines(),
+      ...(entry === 'bin.ts' && { __RENDER_ASSETS__: JSON.stringify(renderAssets) }),
+    },
     banner: {
       js: "#!/usr/bin/env node\nimport { createRequire as __vcCreateRequire } from 'node:module';\nconst require = __vcCreateRequire(import.meta.url);",
     },
