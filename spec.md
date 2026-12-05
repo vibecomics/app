@@ -460,6 +460,10 @@ the shape any project store must implement (`listProjectFolders`,
 exports one: `driveClient.ts`'s `driveBackend` binds it to Drive's REST calls
 and the page's in-memory token; `s3Backend.ts`'s `createS3Backend` binds it
 to `s3Rest.ts`'s calls and an `S3Client` checked once against `HeadBucket`.
+`connections.ts` loads `s3Backend.ts` with a dynamic `import()`, not a static
+one, so `@aws-sdk/client-s3` (large) ships in its own chunk, fetched only if
+something actually tries to connect an S3 target — never, for a browser with
+no remembered one.
 An S3 connection's full config, credentials included, is remembered in
 `localStorage` (plaintext — fine on a trusted network, not a secrets vault),
 so `App.tsx`'s startup effect reconnects every remembered bucket

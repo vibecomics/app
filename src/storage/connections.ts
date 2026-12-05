@@ -13,7 +13,6 @@
  * owns the backends themselves and the aggregated project list the project selector shows.
  */
 import { driveBackend } from '../drive/driveClient';
-import { checkS3Health, createS3Backend } from '../s3/s3Backend';
 import { parseS3ConnectionString, s3ConnectionId, s3Label } from '../s3/s3Config';
 import type { S3Credentials, S3TargetConfig } from '../s3/s3Config';
 import type { StorageBackendImpl } from './backend';
@@ -131,11 +130,14 @@ export function connectDriveConnection(): void {
 }
 
 /** Health-check an S3 target and add (or reuse) it as a live connection, remembering it (config
- * and credentials both) so it reconnects automatically next load. */
+ * and credentials both) so it reconnects automatically next load. The S3 SDK (large, and useless
+ * to anyone who only ever uses Drive) is loaded here, on first actual use, instead of statically:
+ * a browser with no remembered S3 target never fetches it at all. */
 async function establishS3Connection(
   config: S3TargetConfig,
   credentials: S3Credentials
 ): Promise<Connection> {
+  const { checkS3Health, createS3Backend } = await import('../s3/s3Backend');
   await checkS3Health(config, credentials);
   const id = s3ConnectionId(config);
   let connection = getConnection(id);
