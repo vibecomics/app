@@ -72,7 +72,7 @@ Google Drive API (OAuth token, page memory)   — or —   S3-compatible bucket 
    otherwise calls `ComicBuilder.storage.save()`. Its size is fixed, so
    saving never moves the title. On mobile the navbar also has two Bootstrap
    dropdowns that open directly under their toggles: a hamburger at the left
-   (Open project, Preview this page, Close project) and a picker at the
+   (Open project, Preview this page, Print…, Close project) and a picker at the
    right showing the current tab. On desktop the tabs are a tab bar. Below
    the navbar the editor has four tabs — **Outline** (page-size preset and
    story outline), **Cast & Props** (two lists, Characters and
@@ -197,6 +197,17 @@ Google Drive API (OAuth token, page memory)   — or —   S3-compatible bucket 
    screenshot a finished page. Preview is always
    per-page, never the whole project. Entered via
    `ComicBuilder.page.preview()`, exited via `preview(false)`.
+
+5. **Print screen** (`print` boolean, local to `App.tsx`; not part of the
+   `ComicBuilder` API) — every page of the project, each at its real physical
+   size (`PrintView`, §13), for the browser's own print-to-PDF: a "Print…"
+   button calls `window.print()`, and the user picks "Save as PDF" (or a real
+   printer) in the OS dialog. The toolbar above it is hidden while printing
+   (Bootstrap's `.d-print-none`), so only the pages themselves print. The
+   Print button stays disabled, showing a loading count, until every page's
+   images have finished loading (`useImagesReady`): printing never starts on
+   a half-blank document. Entered from the navbar's hamburger menu, exited
+   with Close.
 
 **Status toasts.** Every status message ("Loading project…", "Opened …",
 "Project closed.", errors) is a `StatusToast`: a Bootstrap toast fixed to the
@@ -654,9 +665,9 @@ it's drawn comic content, it's custom CSS.
 - `src/App.tsx` — screen state, storage wiring (`ComicBuilderDeps`), toast.
 - `src/cli/` — the command line (section 13).
 - `src/components/` — one file per screen or widget, grouped by role:
-  screens (`SplashScreen`, `ProjectTiles`, `EditorScreen`, `PreviewScreen`),
-  editor chrome (`EditorNavbar`, `SaveButton`, `StatusToast`, `DropdownMenu`),
-  tabs (`PagesTab`, `OutlineTab`, `StoryTab`, `ReferenceImages`), the page
+  screens (`SplashScreen`, `ProjectTiles`, `EditorScreen`, `PreviewScreen`, `PrintScreen`,
+  `PrintView`, `useImagesReady`), editor chrome (`EditorNavbar`, `SaveButton`, `StatusToast`,
+  `DropdownMenu`), tabs (`PagesTab`, `OutlineTab`, `StoryTab`, `ReferenceImages`), the page
   canvas (`PageSheet`, `CutHandle`, `PanelView`, `LayerBox`, `BubbleView`, `CornerHandle`,
   `bubbleShape.ts`) and the inspector (`InspectorPane`, `BottomSheet`, `PanelInspector`, `BubblesSection`,
   `LayersSection`, `BackgroundSection`, `LayerRow`, `LayerDetails`,
@@ -735,15 +746,22 @@ generated from the JSDoc.
   `src/cli/testing/fakeGoogle.ts`, an in-memory `fetch` standing in for Google's
   OAuth and Drive endpoints.
 
-**Rendering to images.** `vibecomics render [all|pages|panels]` (`src/cli/render.ts`)
-writes PNGs that match the preview screen, by running the same `PageSheet` component
-rather than a second renderer. `src/render/page.tsx` is bundled for the browser
-(`scripts/build/render-assets.mjs`, with `storage/activeBackend` swapped for
+**Printing to PDF.** `vibecomics print` (`src/cli/print.ts`) writes a PDF of the whole
+project, by running the same `PrintView` component the browser's own Print screen
+uses (§2.5) rather than a second renderer, and then asking Chrome to print that page
+to PDF — there is no screenshot step, no page or panel geometry, and no PDF-building
+code of its own anywhere in this app. `src/render/print.tsx` is bundled for the
+browser (`scripts/build/print-assets.mjs`, with `storage/activeBackend` swapped for
 `src/render/storageShim.ts`) and embedded in `vibecomics.mjs`. At run time the CLI
 serves it and the project's images on a loopback port, drives an installed Chrome
-over `--remote-debugging-pipe` (`src/cli/chrome.ts`, no packages), and screenshots
-the page sheet and each panel canvas. The page is laid out `--width` CSS pixels wide
-(default 800) and captured at `--scale` (default 3): bubble borders, pointers and
-font limits are fixed pixel sizes, so only the width changes the look. Fonts are the
-machine's own, as in the browser. Each PNG carries the pixels per inch of the
-comic's page size (`src/cli/pngDpi.ts`), for stitching into a PDF.
+over `--remote-debugging-pipe` (`src/cli/chrome.ts`, no packages) to load it, waits
+for every image and font and a few frames for the bubbles' text-fit to settle (as
+`PrintView`'s own CSS lays it out: every page at its real inches, sized by a literal
+`@page` rule it writes, since `@page` cannot read a CSS variable), and calls CDP's
+`Page.printToPDF` once (`preferCSSPageSize`, zero margins so the page bleeds
+full-size, `printBackground`). Chrome paginates and sizes the PDF itself from that
+`@page` rule; the CLI just writes the bytes it gets back. Fonts are the machine's
+own, as in the browser. Chrome is still a hard dependency of this one command (the
+rest of the CLI is plain Node against Drive/S3's REST APIs); `findChrome` looks in
+the usual install locations or `--chrome`/`VIBECOMICS_CHROME`, and fails with an
+install hint otherwise.

@@ -197,6 +197,67 @@
   padding: 6px;
 }
 
+/* ---- Print ----------------------------------------------------------------
+   One .print-page per comic page, at its exact physical size (set in PrintView.tsx, since @page
+   can't read a CSS variable). container-type here plays .page-sheet's role, so .page-panel's cqw
+   gutter and .panel-canvas's cqw border scale the same way they do in the editor. */
+.print-page {
+  position: relative;
+  background: #fff;
+  overflow: hidden;
+  container-type: inline-size;
+  break-after: page;
+}
+
+.print-page:last-child {
+  break-after: auto;
+}
+
+/* On screen (the Print screen's own preview, before printing), space pages apart instead of
+   butting them against each other; none of this applies to the print output itself. */
+@media screen {
+  .print-view {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+    padding: 24px;
+    background: #6c757d;
+  }
+
+  .print-page {
+    flex: none;
+    box-shadow: 0 2px 14px rgba(0, 0, 0, 0.3);
+  }
+}
+
+/* PrintScreen's chrome is fixed-position and scrolls internally so it fits any viewport on
+   screen; neither survives printing (fixed content doesn't paginate, and a clipped, scrolling box
+   would only print whatever page happened to be scrolled into view). Printing drops both, so
+   every .print-page flows in normal document order and Chrome can paginate across all of them. */
+@media print {
+  /* Backstop for App.tsx's beforeprint handler: whatever else is mounted (the editor, a status
+     toast, ...) never prints, even if that handler hasn't swapped in the Print screen yet. */
+  #root > :not(.print-screen) {
+    display: none !important;
+  }
+
+  /* !important: position-fixed/d-flex/flex-column/flex-grow-1/overflow-auto are Bootstrap
+     utility classes on these same elements (see PrintScreen.tsx), and Bootstrap's utilities are
+     themselves !important, so a plain override here would lose the cascade and leave the print
+     screen fixed, clipped and scrolling — exactly the state this rule exists to undo. */
+  .print-screen {
+    position: static !important;
+    display: block !important;
+    height: auto !important;
+  }
+
+  .print-screen-body {
+    overflow: visible !important;
+    height: auto !important;
+  }
+}
+
 /* ---- Layers and bubbles -------------------------------------------------
    Only the highlighted panel uses z-index (selected layer 4, pointers 4 so they sit behind their bubble, bubbles 5, handles 12),
    and it is painted last, so its content always sits above every other panel's canvas, number

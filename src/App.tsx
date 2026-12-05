@@ -10,6 +10,7 @@ import type { EditorTab } from './components/editorTabs';
 import type { Selection } from './components/selection';
 import { clearMediaCache } from './components/mediaImages';
 import PreviewScreen from './components/PreviewScreen';
+import PrintScreen from './components/PrintScreen';
 import ProjectTiles from './components/ProjectTiles';
 import SettingsScreen from './components/SettingsScreen';
 import StatusToast from './components/StatusToast';
@@ -83,6 +84,7 @@ const storage = {
 export default function App() {
   const [screen, setScreen] = useState<Screen>('tiles');
   const [preview, setPreview] = useState(false);
+  const [printOpen, setPrintOpen] = useState(false);
   const [project, setProject] = useState<ComicProject | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
   const [selection, setSelection] = useState<Selection>({ panelId: null });
@@ -106,6 +108,9 @@ export default function App() {
   const lastRouteRef = useRef<Route | null>(null);
   const startHashRef = useRef(window.location.hash);
   const startedRef = useRef(false);
+  const printOpenRef = useRef(false);
+  printOpenRef.current = printOpen;
+  const autoPrintRef = useRef(false);
 
   const clearStatus = useCallback(() => setStatusState(null), []);
   const setStatus = (text: string, error = false) => setStatusState({ text, error });
@@ -196,6 +201,7 @@ export default function App() {
     setTab(view.tab);
     setSelection(view.selection);
     setPreview(false);
+    setPrintOpen(false);
   }
 
   function showProject(
@@ -224,6 +230,7 @@ export default function App() {
     selectPage(0);
     setSelection({ panelId: null });
     setPreview(false);
+    setPrintOpen(false);
     setTab('pages');
     saver.reset();
   }
@@ -391,6 +398,33 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // The OS/browser print shortcut (Ctrl/Cmd+P, a browser toolbar button) can fire from any
+  // screen, not just from the Print screen's own button, and prints whatever is currently on
+  // screen. Route it through the Print screen first, so it always prints the fully rendered
+  // pages; afterprint returns to where printing was triggered from, but only when we're the ones
+  // who opened it (a print started from the Print screen itself leaves it open, same as today).
+  useEffect(() => {
+    function onBeforePrint() {
+      if (!projectRef.current || printOpenRef.current) return;
+      autoPrintRef.current = true;
+      setPreview(false);
+      setPrintOpen(true);
+    }
+    function onAfterPrint() {
+      if (!autoPrintRef.current) return;
+      autoPrintRef.current = false;
+      setPrintOpen(false);
+    }
+    window.addEventListener('beforeprint', onBeforePrint);
+    window.addEventListener('afterprint', onAfterPrint);
+    return () => {
+      window.removeEventListener('beforeprint', onBeforePrint);
+      window.removeEventListener('afterprint', onAfterPrint);
+    };
+    // Same reasoning as the effects above: only refs and state setters are used.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const route: Route =
     screen === 'settings'
       ? { screen: 'settings' }
@@ -428,6 +462,7 @@ export default function App() {
         setCurrentProject(replacement);
         selectPage(0);
         setPreview(false);
+        setPrintOpen(false);
         saver.markDirty();
       },
 
@@ -622,11 +657,14 @@ export default function App() {
     content = (
       <PreviewScreen project={project} page={currentPage} pageSize={project.metadata.pageSize} />
     );
+  } else if (project && printOpen) {
+    content = <PrintScreen project={project} onClose={() => setPrintOpen(false)} />;
   } else if (project) {
     content = (
       <EditorScreen
         project={project}
         pageIndex={pageIndex}
+        onPrint={() => setPrintOpen(true)}
         tab={tab}
         onTabChange={setTab}
         selection={selection}

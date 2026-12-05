@@ -22,8 +22,8 @@ import {
   overview,
 } from './help';
 import { createNodeSession } from './nodeSession';
-import { RENDER_HELP, parseRenderOptions, renderProject } from './render';
-import type { RenderAssets } from './render';
+import { PRINT_HELP, parsePrintOptions, printProject } from './print';
+import type { PrintAssets } from './print';
 import { StateStore, stateDir } from './state';
 
 export interface CliIo {
@@ -34,8 +34,8 @@ export interface CliIo {
   stderr: (text: string) => void;
   /** The Google device OAuth client baked into this build, or null. */
   deviceClient: DeviceClient | null;
-  /** The render page's bundle; absent where the CLI was built without it (tests). */
-  renderAssets?: RenderAssets;
+  /** The print page's bundle; absent where the CLI was built without it (tests). */
+  printAssets?: PrintAssets;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
 }
@@ -144,7 +144,7 @@ async function run(argv: string[], io: CliIo): Promise<number | void> {
       return io.stdout(`${commandHelp(spec)}\n`);
     }
     if (isNamespace(namespace)) return io.stdout(`${namespaceHelp(namespace)}\n`);
-    if (namespace === 'render') return io.stdout(`${RENDER_HELP}\n`);
+    if (namespace === 'print') return io.stdout(`${PRINT_HELP}\n`);
     if (namespace === 'auth') return io.stdout(`${AUTH_HELP}\n`);
     throw new UsageError(`No namespace "${namespace}". See: vibecomics help`);
   }
@@ -167,22 +167,18 @@ async function run(argv: string[], io: CliIo): Promise<number | void> {
     throw new UsageError('Usage: vibecomics auth login [--wait] | status | logout');
   }
 
-  // ---- render ---------------------------------------------------------------------
-  if (first === 'render') {
-    if (flags.has('help')) return io.stdout(`${RENDER_HELP}\n`);
-    const options = parseRenderOptions(positional.slice(1), flags, io.cwd, io.env);
-    if (!io.renderAssets) throw new Error('This build of vibecomics cannot render.');
+  // ---- print ----------------------------------------------------------------------
+  if (first === 'print') {
+    if (flags.has('help')) return io.stdout(`${PRINT_HELP}\n`);
+    const options = parsePrintOptions(positional.slice(1), flags, io.cwd, io.env);
+    if (!io.printAssets) throw new Error('This build of vibecomics cannot print.');
     const api = createComicBuilder(session.deps);
     await loadSession(session, api, flags.get('project'), true);
-    const files = await renderProject(
-      session.deps.getProject()!,
-      options,
-      io.renderAssets,
-      (id) => api.media.download(id),
-      (file) => io.stderr(`wrote ${file}\n`)
+    const file = await printProject(session.deps.getProject()!, options, io.printAssets, (id) =>
+      api.media.download(id)
     );
     await session.finish();
-    io.stdout(json({ ok: true, files }));
+    io.stdout(json({ ok: true, file }));
     return 0;
   }
 

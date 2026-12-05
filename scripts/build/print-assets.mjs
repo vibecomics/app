@@ -6,10 +6,10 @@ import { googleDefines } from './read-env.mjs';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const esbuild = createRequire(path.join(ROOT, 'package.json'))('esbuild');
 
-/** The page "vibecomics render" runs in headless Chrome, built first so the CLI can carry it. */
-export async function buildRenderAssets() {
+/** The page "vibecomics print" runs in headless Chrome, built first so the CLI can carry it. */
+export async function buildPrintAssets() {
   const { outputFiles } = await esbuild.build({
-    entryPoints: [path.join(ROOT, 'src', 'render', 'page.tsx')],
+    entryPoints: [path.join(ROOT, 'src', 'render', 'print.tsx')],
     outdir: path.join(ROOT, 'public'),
     write: false,
     bundle: true,
@@ -24,7 +24,7 @@ export async function buildRenderAssets() {
     },
     plugins: [
       {
-        name: 'render-storage',
+        name: 'print-storage',
         setup(build) {
           build.onResolve({ filter: /\/storage\/activeBackend$/ }, () => ({
             path: path.join(ROOT, 'src', 'render', 'storageShim.ts'),

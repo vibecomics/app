@@ -38,6 +38,7 @@ interface Props {
   /** The footer that shows the conflicts, while there are any. */
   conflictBar: ReactNode;
   onRefresh: () => Promise<void>;
+  onPrint: () => void;
 }
 
 /** Navbar, tab bar and the active tab, laid out to fill the viewport exactly. */
@@ -59,6 +60,7 @@ export default function EditorScreen({
   conflictPageIds,
   conflictBar,
   onRefresh,
+  onPrint,
 }: Props) {
   const generationPanelOpen = useGenerationPanelOpen();
 
@@ -75,6 +77,7 @@ export default function EditorScreen({
           deviceCode={deviceCode}
           conflictTabs={conflictTabs}
           onRefresh={onRefresh}
+          onPrint={onPrint}
         />
 
         <ul className="nav nav-tabs px-3 pt-2 bg-body border-bottom d-none d-md-flex mb-0">
