@@ -230,13 +230,13 @@ export default function ImportProjectModal({
           </div>
         )}
         {live.length > 1 && (
-          <>
-            <label className="form-label mt-3" htmlFor="import-project-connection">
+          <div className="d-flex align-items-center gap-2 mt-3">
+            <label className="form-label mb-0" htmlFor="import-project-connection">
               Store in
             </label>
             <select
               id="import-project-connection"
-              className="form-select"
+              className="form-select w-auto"
               value={connectionId}
               disabled={importing}
               onChange={(e) => setConnectionId(e.target.value)}
@@ -247,7 +247,7 @@ export default function ImportProjectModal({
                 </option>
               ))}
             </select>
-          </>
+          </div>
         )}
         {error && <div className="alert alert-danger mt-3 mb-0">{error}</div>}
       </form>
