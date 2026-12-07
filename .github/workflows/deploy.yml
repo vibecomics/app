@@ -51,12 +51,10 @@ jobs:
       - name: Write .env.local
         run: |
           {
-            echo "GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID"
             echo "GOOGLE_DEVICE_CLIENT_ID=$GOOGLE_DEVICE_CLIENT_ID"
             echo "GOOGLE_DEVICE_CLIENT_SECRET=$GOOGLE_DEVICE_CLIENT_SECRET"
           } > .env.local
         env:
-          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_DEVICE_CLIENT_ID: ${{ secrets.GOOGLE_DEVICE_CLIENT_ID }}
           GOOGLE_DEVICE_CLIENT_SECRET: ${{ secrets.GOOGLE_DEVICE_CLIENT_SECRET }}
 
