@@ -40,6 +40,7 @@ import {
   listConnections,
   reconnectRememberedS3Connections,
 } from './storage/connections';
+import type { RemoteProject } from './storage/connections';
 import {
   backendLabel,
   downloadFile,
@@ -99,7 +100,7 @@ export default function App() {
   const [comic, setComic] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [ready, setReady] = useState(false);
-  const [projects, setProjects] = useState<ProjectFolder[]>([]);
+  const [projects, setProjects] = useState<RemoteProject[]>([]);
   const [status, setStatusState] = useState<Status | null>(null);
   const [deviceCode, setDeviceCode] = useState<DeviceCodeInfo | null>(null);
   const [tab, setTab] = useState<EditorTab>('pages');
@@ -243,7 +244,7 @@ export default function App() {
     saver.reset();
   }
 
-  async function refreshTiles(): Promise<ProjectFolder[]> {
+  async function refreshTiles(): Promise<RemoteProject[]> {
     try {
       const list = await listAllProjects();
       setProjects(list);
@@ -254,7 +255,7 @@ export default function App() {
     }
   }
 
-  async function showTiles(): Promise<ProjectFolder[]> {
+  async function showTiles(): Promise<RemoteProject[]> {
     const list = await refreshTiles();
     setScreen('tiles');
     return list;

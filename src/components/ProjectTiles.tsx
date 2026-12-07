@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { cb } from '../ai/actions';
 import type { DeviceCodeInfo } from '../drive/driveClient';
-import type { ProjectFolder } from '../storage/types';
+import type { ProjectGroup, RemoteProject } from '../storage/connections';
+import { listProjectGroups } from '../storage/connections';
 import { GearIcon } from './Icons';
 import IconButton from './IconButton';
 import ImportProjectModal from './ImportProjectModal';
@@ -12,24 +13,41 @@ import { useStorageConnections } from './useStorageConnections';
 import { useBusy } from './useBusy';
 
 /**
- * The app's project list: one card per project across every connected storage location, plus a
- * dashed tile that creates a new one (disabled, with no storage connected yet — the first-run
- * pitch and prompt live on the standalone landing page outside the app, not here).
+ * The app's project list: one card per distinct project across every connected storage location
+ * (see listProjectGroups for how "distinct" is decided), plus a dashed tile that creates a new
+ * one (disabled, with no storage connected yet — the first-run pitch and prompt live on the
+ * standalone landing page outside the app, not here).
  */
 export default function ProjectTiles({
   projects,
   deviceCode,
 }: {
-  projects: ProjectFolder[];
+  projects: RemoteProject[];
   deviceCode: DeviceCodeInfo | null;
 }) {
   const [showNewModal, setShowNewModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [openingId, setOpeningId] = useState<string | null>(null);
+  const [groups, setGroups] = useState<ProjectGroup[]>([]);
   const opening = useBusy();
   const { connections } = useStorageConnections(projects, deviceCode);
 
   const liveCount = connections.filter((c) => c.connected).length;
+
+  useEffect(() => {
+    let current = true;
+    void listProjectGroups(projects).then((g) => {
+      if (current) setGroups(g);
+    });
+    return () => {
+      current = false;
+    };
+  }, [projects]);
+
+  // A name shared by more than one card (same title, different project): each of those cards
+  // shows its id, so the two can be told apart.
+  const nameCounts = new Map<string, number>();
+  for (const g of groups) nameCounts.set(g.name, (nameCounts.get(g.name) ?? 0) + 1);
 
   function open(folderId: string) {
     setOpeningId(folderId);
@@ -54,33 +72,51 @@ export default function ProjectTiles({
             </button>
           </div>
         )}
-        {projects.length > 0 && (
+        {groups.length > 0 && (
           <div className="row g-3 mb-3">
-            {projects.map((folder) => (
-              <div
-                className="col-12 col-sm-6 col-md-4"
-                key={`${folder.connectionId ?? ''}:${folder.id}`}
-              >
-                <div className="card h-100 shadow-sm">
-                  <div className="card-body d-flex flex-column">
-                    {folder.connectionLabel && (
-                      <span className="badge text-bg-secondary align-self-start mb-2 text-truncate">
-                        {folder.connectionLabel}
-                      </span>
-                    )}
-                    <h2 className="card-title h6 text-truncate">{folder.name}</h2>
-                    <button
-                      className="btn btn-primary mt-auto align-self-start"
-                      disabled={opening.busy}
-                      onClick={() => open(folder.id)}
-                    >
-                      {opening.busy && openingId === folder.id && <Spinner />}
-                      Open
-                    </button>
+            {groups.map((group) => {
+              const ambiguous = (nameCounts.get(group.name) ?? 0) > 1;
+              return (
+                <div
+                  className="col-12 col-sm-6 col-md-4"
+                  key={`${group.name}:${group.uuid ?? group.locations.map((l) => l.folderId).join(',')}`}
+                >
+                  <div className="card h-100 shadow-sm">
+                    <div className="card-body d-flex flex-column">
+                      <h2 className="card-title h6 text-truncate mb-1">{group.name}</h2>
+                      {ambiguous && (
+                        <div
+                          className="text-body-secondary small text-truncate mb-2"
+                          title={group.uuid}
+                        >
+                          {group.uuid ? `ID: ${group.uuid}` : 'ID unknown'}
+                        </div>
+                      )}
+                      <div className="d-flex flex-column gap-2 mt-auto">
+                        {group.locations.map((loc) => (
+                          <div
+                            key={loc.connectionId}
+                            className="d-flex align-items-center justify-content-between gap-2"
+                          >
+                            <span className="badge text-bg-secondary text-truncate">
+                              {loc.connectionLabel}
+                            </span>
+                            <button
+                              className="btn btn-primary btn-sm flex-shrink-0"
+                              disabled={opening.busy}
+                              onClick={() => open(loc.folderId)}
+                            >
+                              {opening.busy && openingId === loc.folderId && <Spinner />}
+                              Open
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
         <div className="row g-3">

@@ -45,6 +45,26 @@ export interface RemoteProject extends ProjectFolder {
   connectionKind: 'drive' | 's3';
 }
 
+/** One connection's copy of a project, as shown within a tile card. */
+export interface ProjectLocation {
+  folderId: string;
+  connectionId: string;
+  connectionLabel: string;
+  connectionKind: 'drive' | 's3';
+}
+
+/**
+ * One tile card: a project folder, or (when the same project lives in more than one connection,
+ * confirmed by listProjectGroups below) several. `uuid` is the project's own id from its
+ * project.json — set only when it had to be checked, because its name collided with another
+ * connection's; a name with no such collision never pays for that check, so it stays unset.
+ */
+export interface ProjectGroup {
+  name: string;
+  uuid?: string;
+  locations: ProjectLocation[];
+}
+
 let connections: Connection[] = [];
 
 /** Browser storage, which private windows and blocked site data can refuse: a refusal reads as empty. */
@@ -222,14 +242,11 @@ export function listConnectionInfo(): StorageConnectionInfo[] {
   return [...live, ...offlineDrive, ...offline];
 }
 
-/** Lower wins: an S3 project shadows a Drive project of the same name. */
-const KIND_PRIORITY: Record<Connection['kind'], number> = { s3: 0, drive: 1 };
-
 /**
- * Every project folder across every live connection, tagged with where it came from. When a name
- * exists in more than one connection, the higher-priority one (S3 over Drive) is kept; a real
- * merge across locations is future work (the goal is to store one project in several places at
- * once), this just picks which copy to show for now.
+ * Every project folder across every live connection, tagged with where it came from. A project
+ * with the same name in more than one connection (e.g. a backup copy in both S3 and Drive) is
+ * shown once per connection, not deduplicated, so the tile list reflects everywhere it actually
+ * lives.
  */
 export async function listAllProjects(): Promise<RemoteProject[]> {
   const perConnection = await Promise.all(
@@ -249,12 +266,76 @@ export async function listAllProjects(): Promise<RemoteProject[]> {
     })
   );
 
-  const byName = new Map<string, RemoteProject>();
-  for (const project of perConnection.flat()) {
-    const current = byName.get(project.name);
-    if (!current || KIND_PRIORITY[project.connectionKind] < KIND_PRIORITY[current.connectionKind]) {
-      byName.set(project.name, project);
+  return perConnection
+    .flat()
+    .sort(
+      (a, b) => a.name.localeCompare(b.name) || a.connectionLabel.localeCompare(b.connectionLabel)
+    );
+}
+
+function toLocation(p: RemoteProject): ProjectLocation {
+  return {
+    folderId: p.id,
+    connectionId: p.connectionId,
+    connectionLabel: p.connectionLabel,
+    connectionKind: p.connectionKind,
+  };
+}
+
+/** The real id a project folder's own project.json carries (set once at creation, preserved
+ * across backup and import) — null when it can't be read, so a folder that fails to load is
+ * never guessed into a merge with another. */
+async function readProjectUuid(connectionId: string, folderId: string): Promise<string | null> {
+  const connection = getConnection(connectionId);
+  if (!connection) return null;
+  try {
+    const { json } = await connection.backend.loadProjectFile(folderId);
+    const id = (json as { id?: unknown } | null)?.id;
+    return typeof id === 'string' ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The tile list's actual cards: projects grouped by name, except a name shared across more than
+ * one connection is not merged on that basis alone — it could be two unrelated projects that
+ * happen to share a title. Only for that colliding name is the extra cost worth it: each of its
+ * folders' project.json is read to compare its own stored id, and folders are merged into one
+ * card only when that id agrees too. Folders whose id couldn't be read, or whose id disagrees,
+ * stay separate cards (still sharing the colliding name, which is what tells the UI to show that
+ * id so the two can be told apart).
+ */
+export async function listProjectGroups(flat: RemoteProject[]): Promise<ProjectGroup[]> {
+  const byName = new Map<string, RemoteProject[]>();
+  for (const p of flat) {
+    const list = byName.get(p.name);
+    if (list) list.push(p);
+    else byName.set(p.name, [p]);
+  }
+
+  const groups: ProjectGroup[] = [];
+  for (const entries of byName.values()) {
+    const name = entries[0].name;
+    if (entries.length === 1) {
+      groups.push({ name, locations: [toLocation(entries[0])] });
+      continue;
+    }
+    const uuids = await Promise.all(entries.map((e) => readProjectUuid(e.connectionId, e.id)));
+    const byUuid = new Map<string, RemoteProject[]>();
+    entries.forEach((e, i) => {
+      const uuid = uuids[i];
+      if (!uuid) {
+        groups.push({ name, locations: [toLocation(e)] });
+        return;
+      }
+      const list = byUuid.get(uuid);
+      if (list) list.push(e);
+      else byUuid.set(uuid, [e]);
+    });
+    for (const [uuid, sameUuidEntries] of byUuid) {
+      groups.push({ name, uuid, locations: sameUuidEntries.map(toLocation) });
     }
   }
-  return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return groups.sort((a, b) => a.name.localeCompare(b.name));
 }
