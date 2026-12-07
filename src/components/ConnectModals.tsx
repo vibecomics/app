@@ -1,11 +1,20 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import type { DeviceCodeInfo } from '../drive/driveClient';
-import { parseS3ConnectionString } from '../s3/s3Config';
+import { S3HealthError, parseS3ConnectionString } from '../s3/s3Config';
 import { errorMessage } from '../utils/errors';
 import Modal from './Modal';
 import Spinner from './Spinner';
 import { useBusy } from './useBusy';
+
+interface ConnectError {
+  message: string;
+  /** Set when opening `endpoint` directly and accepting the browser's certificate warning there
+   * might be the fix (see S3HealthError). */
+  endpoint?: string;
+  /** Set when the bucket is reachable but missing a CORS rule for this origin. */
+  cors?: boolean;
+}
 
 /** Connect Google Drive via the OAuth device flow: a code and URL to approve from any device. */
 export function ConnectDriveModal({
@@ -62,7 +71,7 @@ export function ConnectS3Modal({
   const [url, setUrl] = useState(
     's3://changeme:changeme@devserver:9000/vibecomics?tls=1&region=us-east-1'
   );
-  const [error, setError] = useState('');
+  const [error, setError] = useState<ConnectError | null>(null);
   const connecting = useBusy();
 
   const valid = url.trim().length > 0;
@@ -70,13 +79,17 @@ export function ConnectS3Modal({
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!valid) return;
-    setError('');
+    setError(null);
     try {
       const connectionString = url.trim();
       parseS3ConnectionString(connectionString); // throws if malformed
       await connecting.run(() => onConnect(connectionString));
     } catch (e2) {
-      setError(errorMessage(e2));
+      setError({
+        message: errorMessage(e2),
+        endpoint: e2 instanceof S3HealthError && e2.maybeTlsIssue ? e2.endpoint : undefined,
+        cors: e2 instanceof S3HealthError && e2.maybeCorsIssue,
+      });
     }
   }
 
@@ -106,7 +119,28 @@ export function ConnectS3Modal({
           Region matters for real AWS buckets (must match where the bucket lives); for self-hosted
           servers like RustFS or MinIO it's accepted but not enforced.
         </details>
-        {error && <div className="alert alert-danger py-2 small mt-3">{error}</div>}
+        {error && (
+          <div className="alert alert-danger py-2 small mt-3">
+            {error.message}
+            {error.cors && (
+              <>
+                <hr className="my-2" />
+                Fix: allow this origin in the bucket's CORS rule. Run{' '}
+                <code>node scripts/configure-s3-bucket.mjs &lt;connection string&gt;</code>.
+              </>
+            )}
+            {error.endpoint && (
+              <>
+                <hr className="my-2" />
+                Self-signed cert? Open{' '}
+                <a href={error.endpoint} target="_blank" rel="noreferrer">
+                  {error.endpoint}
+                </a>{' '}
+                in a new tab, accept the browser's warning there, then retry.
+              </>
+            )}
+          </div>
+        )}
         <div className="d-flex justify-content-end gap-2 mt-3">
           <button type="button" className="btn btn-secondary" onClick={onClose}>
             Cancel

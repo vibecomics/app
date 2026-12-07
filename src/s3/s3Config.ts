@@ -29,6 +29,34 @@ export interface S3Credentials {
   secretAccessKey: string;
 }
 
+/**
+ * Thrown by s3Backend.ts's checkS3Health. Defined here, not there, so a component that only
+ * needs to recognize this error (e.g. a connect dialog) does not have to statically import
+ * s3Backend.ts and pull the AWS SDK into its chunk — connections.ts loads that module with a
+ * dynamic import for the same reason.
+ *
+ * `maybeTlsIssue` is set whenever the cause could plausibly be a certificate the browser or
+ * runtime doesn't trust (common for a self-hosted server's self-signed cert) — the one case with
+ * an actual workaround short of fixing the certificate itself: opening `endpoint` directly and
+ * accepting the browser's warning there, once, lets it trust that origin for the fetches this
+ * app makes too.
+ */
+export class S3HealthError extends Error {
+  endpoint: string;
+  maybeTlsIssue: boolean;
+  /** Set when a follow-up probe found the server reachable, so the real cause is a missing
+   * CORS rule on the bucket rather than a certificate or network problem. */
+  maybeCorsIssue: boolean;
+
+  constructor(message: string, endpoint: string, maybeTlsIssue: boolean, maybeCorsIssue: boolean) {
+    super(message);
+    this.name = 'S3HealthError';
+    this.endpoint = endpoint;
+    this.maybeTlsIssue = maybeTlsIssue;
+    this.maybeCorsIssue = maybeCorsIssue;
+  }
+}
+
 export function parseS3ConnectionString(input: string): {
   config: S3TargetConfig;
   credentials: S3Credentials;

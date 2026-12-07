@@ -44,6 +44,14 @@ export default function ProjectTiles({
             <GearIcon />
           </IconButton>
         </div>
+        {liveCount === 0 && (
+          <div className="alert alert-warning d-flex align-items-center justify-content-between gap-3 mb-4">
+            <span>No storage is connected, so there is nowhere to create or import a project.</span>
+            <button type="button" className="btn btn-warning flex-shrink-0" onClick={openSettings}>
+              Set up storage
+            </button>
+          </div>
+        )}
         <div className="row g-3">
           {projects.map((folder) => (
             <div
