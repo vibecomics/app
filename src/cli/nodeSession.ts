@@ -11,7 +11,14 @@
  * code the page uses (driveRest.ts, s3Rest.ts, storageDeps.ts).
  */
 import type { ComicBuilderDeps } from '../ai/deps';
-import { createMediaDeps, createOrOpenProject, parseProject } from '../ai/storageDeps';
+import {
+  createMediaDeps,
+  createOrOpenProject,
+  ensureNewProjectFolder,
+  parseProject,
+  uploadExactFile,
+  uploadReplacingFile,
+} from '../ai/storageDeps';
 import {
   pollDeviceOnce,
   refreshAccessToken,
@@ -96,6 +103,10 @@ export function createNodeSession(options: NodeSessionOptions) {
   let version: string | null = null;
   let dirty = false;
   let pageIndex = state.pageIndex ?? 0;
+  /** Set by ensureStorageFolder and read by uploadStorageFile/saveImportedProjectJson, since an
+   * import's folder is not "the open project" (and so not in projectConnectionId()) until
+   * showImportedProject runs at the very end. */
+  let importConnectionId: string | null = null;
 
   function setState(change: (s: typeof state) => typeof state): void {
     state = store.update(change);
@@ -142,6 +153,24 @@ export function createNodeSession(options: NodeSessionOptions) {
 
   /** The connection the open project (if any) came from; absent means an older state file, i.e. Drive. */
   const projectConnectionId = (): string => state.project?.connectionId ?? DRIVE_CONNECTION_ID;
+
+  /** `connectionId` if given, else the one live connection; throws when that is ambiguous. */
+  function resolveConnectionId(connectionId?: string): string {
+    if (connectionId) return connectionId;
+    const live = [
+      ...(driveConnected() ? [DRIVE_CONNECTION_ID] : []),
+      ...(state.s3 ?? []).map(s3ConnectionId),
+    ];
+    if (live.length === 1) return live[0];
+    if (live.length === 0) {
+      throw new Error(
+        `No storage connection is live. ${LOGIN_HINT} or run "storage connect <connectionString>".`
+      );
+    }
+    throw new Error(
+      `More than one storage connection is live (${live.join(', ')}); pass --connectionId.`
+    );
+  }
 
   /** Every project folder across Drive (if logged in) and every connected S3 bucket, tagged with where it came from. */
   async function listAllProjectFolders(): Promise<ProjectFolder[]> {
@@ -536,27 +565,35 @@ export function createNodeSession(options: NodeSessionOptions) {
     generatorFetch: fetchImpl,
 
     createStorageProject: async (name, pageSize, connectionId) => {
-      const resolved =
-        connectionId ??
-        (() => {
-          const live = [
-            ...(driveConnected() ? [DRIVE_CONNECTION_ID] : []),
-            ...(state.s3 ?? []).map(s3ConnectionId),
-          ];
-          if (live.length === 1) return live[0];
-          if (live.length === 0) {
-            throw new Error(
-              `No storage connection is live. ${LOGIN_HINT} or run "storage connect <connectionString>".`
-            );
-          }
-          throw new Error(
-            `More than one storage connection is live (${live.join(', ')}); pass --connectionId.`
-          );
-        })();
+      const resolved = resolveConnectionId(connectionId);
       const repo = repoFor(resolved);
       const created = await createOrOpenProject(repo, name, pageSize);
       showProject(created.project, created.folder, created.version, resolved);
       return created.folder;
+    },
+
+    ensureStorageFolder: async (name, connectionId, overwrite) => {
+      importConnectionId = resolveConnectionId(connectionId);
+      return ensureNewProjectFolder(repoFor(importConnectionId), name, overwrite);
+    },
+
+    uploadStorageFile: (folderId, fileName, dataUrl, mimeType, overwrite) => {
+      if (!importConnectionId) throw new Error('No import is in progress.');
+      const repo = repoFor(importConnectionId);
+      return overwrite
+        ? uploadReplacingFile(repo, folderId, fileName, dataUrl, mimeType)
+        : uploadExactFile(repo, folderId, fileName, dataUrl, mimeType);
+    },
+
+    saveImportedProjectJson: (folderId, importedProject) => {
+      if (!importConnectionId) throw new Error('No import is in progress.');
+      return repoFor(importConnectionId).saveProjectJson(folderId, importedProject);
+    },
+
+    showImportedProject: (importedProject, folder, importedVersion) => {
+      const resolved = importConnectionId ?? DRIVE_CONNECTION_ID;
+      importConnectionId = null;
+      showProject(importedProject, folder, importedVersion, resolved);
     },
 
     openStorageProject: async (folder) => {

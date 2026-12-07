@@ -16,6 +16,7 @@ const KINDS = new Set([
   'enum',
   'json',
   'file',
+  'directory',
   'object',
 ]);
 

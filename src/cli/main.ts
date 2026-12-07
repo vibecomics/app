@@ -48,6 +48,7 @@ const WITHOUT_PROJECT = new Set([
   'storage.listProjects',
   'storage.createProject',
   'storage.openProject',
+  'storage.importProject',
   'generate.config',
   'generate.test',
 ]);
@@ -229,6 +230,14 @@ async function run(argv: string[], io: CliIo): Promise<number | void> {
     const errors = (result as Array<{ severity: string }>).filter((f) => f.severity === 'error');
     if (errors.length > 0) {
       io.stderr(`note: ${errors.length} error${errors.length === 1 ? '' : 's'} found.\n`);
+      return 1;
+    }
+  }
+  if (spec.path === 'storage.importProject') {
+    const findings = (result as { findings?: Array<{ severity: string }> }).findings ?? [];
+    const errors = findings.filter((f) => f.severity === 'error');
+    if (errors.length > 0) {
+      io.stderr(`note: ${errors.length} lint error${errors.length === 1 ? '' : 's'} found.\n`);
       return 1;
     }
   }

@@ -3,7 +3,13 @@ import { installComicBuilder, uninstallComicBuilder } from './ai/actions';
 import { pageIndexOfPanel } from './ai/builders';
 import type { ActionResult, ComicBuilderDeps } from './ai/deps';
 import type { GenerationTarget } from './ai/generation';
-import { createMediaDeps, createOrOpenProject } from './ai/storageDeps';
+import {
+  createMediaDeps,
+  createOrOpenProject,
+  ensureNewProjectFolder,
+  uploadExactFile,
+  uploadReplacingFile,
+} from './ai/storageDeps';
 import ConflictBar from './components/ConflictBar';
 import EditorScreen from './components/EditorScreen';
 import type { EditorTab } from './components/editorTabs';
@@ -41,6 +47,7 @@ import {
   findFileByName,
   getActiveBackend,
   getActiveBackendKind,
+  listProjectFolders,
   loadProjectFile,
   saveProjectJson,
   setActiveBackend,
@@ -77,6 +84,7 @@ const storage = {
   downloadFile,
   findFileByName,
   ensureProjectFolder,
+  listProjectFolders,
   loadProjectFile,
   saveProjectJson,
 };
@@ -492,12 +500,9 @@ export default function App() {
       },
 
       connectStorageWithS3: async (connectionString) => {
-        try {
-          await connectS3Connection(connectionString);
-        } catch (e) {
-          setStatus(`Could not connect: ${errorMessage(e)}`, true);
-          throw e;
-        }
+        // No status toast here: ConnectS3Modal shows this error inline, right by the form —
+        // a second copy in a toast that auto-dismisses while the user is still reading is just noise.
+        await connectS3Connection(connectionString);
         await refreshTiles();
         setStatusState(null);
       },
@@ -558,6 +563,31 @@ export default function App() {
       },
 
       openStorageProject: openFolder,
+
+      ensureStorageFolder: async (name, connectionId, overwrite) => {
+        const target = connectionId ?? defaultConnectionId();
+        if (!target) {
+          throw new Error(
+            'Pick a storage connection to import this project into (more than one is connected).'
+          );
+        }
+        setActiveBackend(target);
+        return ensureNewProjectFolder(storage, name, overwrite);
+      },
+
+      uploadStorageFile: (folderId, fileName, dataUrl, mimeType, overwrite) =>
+        overwrite
+          ? uploadReplacingFile(storage, folderId, fileName, dataUrl, mimeType)
+          : uploadExactFile(storage, folderId, fileName, dataUrl, mimeType),
+
+      saveImportedProjectJson: (folderId, importedProject) =>
+        storage.saveProjectJson(folderId, importedProject),
+
+      // The status toast (with a findings summary) is set by the action itself before this
+      // runs, since this unmounts the tiles screen (and any modal on it) right away.
+      showImportedProject: (importedProject, folder, version) => {
+        showProject(importedProject, folder, version, startView(importedProject));
+      },
 
       closeStorageProject: async () => {
         if (!(await saver.save())) return;

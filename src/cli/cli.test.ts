@@ -1354,3 +1354,156 @@ test('panel images: a brief for the LLM, saving the image, and going out of date
   assert.equal('image' in cleared, false);
   assert.equal((await run('panels', 'update', panelId, '--imageVisible', 'true')).code, 1);
 });
+
+test('storage importProject uploads files under their exact names, opens the result, and reports lint findings', async () => {
+  const { run, login, google, work } = setup();
+  await login();
+
+  // Build a real, fully linked project to export: a project with one media item used by a layer.
+  const source = (await run('storage', 'createProject', 'Source')).json();
+  fs.writeFileSync(path.join(work, 'hero.png'), PNG);
+  const media = (await run('media', 'upload', 'hero.png', '--thumbnail', 'hero.png')).json();
+  const panelId = google.projectIn(source.id).pages[0].panels[0].id;
+  await run('layers', 'add', panelId, JSON.stringify({ kind: 'foreground', mediaId: media.id }));
+  const sourceProject = google.projectIn(source.id);
+
+  // "Download" it: a plain folder with project.json and the files it names, same as Drive's own
+  // "download folder" would produce.
+  const exportDir = path.join(work, 'exported');
+  fs.mkdirSync(exportDir);
+  fs.writeFileSync(path.join(exportDir, 'project.json'), JSON.stringify(sourceProject));
+  fs.writeFileSync(path.join(exportDir, media.fileName), google.fileNamed(media.fileName)!.content);
+  fs.writeFileSync(
+    path.join(exportDir, media.thumbnailFileName),
+    google.fileNamed(media.thumbnailFileName)!.content
+  );
+
+  const imported = await run('storage', 'importProject', 'Imported', './exported');
+  assert.equal(imported.code, 0, imported.err);
+  const result = imported.json();
+  assert.equal(result.ok, true);
+  assert.equal(
+    result.findings.filter((f: { severity: string }) => f.severity === 'error').length,
+    0
+  );
+
+  const folders = (await run('storage', 'listProjects')).json();
+  const importedFolder = folders.find((f: { name: string }) => f.name === 'Imported');
+  assert.ok(importedFolder);
+  assert.notEqual(importedFolder.id, source.id);
+
+  // Same ids throughout (no new mediaId was minted), so the layer's reference still resolves.
+  const importedProject = google.projectIn(importedFolder.id);
+  assert.equal(importedProject.id, sourceProject.id);
+  assert.equal(importedProject.pages[0].panels[0].layers[0].mediaId, media.id);
+  assert.equal(importedProject.metadata.media[0].fileName, media.fileName);
+
+  // The file landed in the new folder, under the same name, byte for byte.
+  const copyInNewFolder = google
+    .liveFiles()
+    .find((f) => f.name === media.fileName && f.parents.includes(importedFolder.id));
+  assert.ok(copyInNewFolder);
+  assert.deepEqual(copyInNewFolder!.content, PNG);
+
+  // The imported project is now the open one, persisted across CLI runs through the state file.
+  assert.equal((await run('page', 'list')).json().length, 1);
+});
+
+test('storage importProject aborts without creating anything when a referenced file is missing', async () => {
+  const { run, login, google, work } = setup();
+  await login();
+
+  const source = (await run('storage', 'createProject', 'Source2')).json();
+  fs.writeFileSync(path.join(work, 'hero.png'), PNG);
+  const media = (await run('media', 'upload', 'hero.png')).json();
+  const sourceProject = google.projectIn(source.id);
+
+  const exportDir = path.join(work, 'exported-missing');
+  fs.mkdirSync(exportDir);
+  fs.writeFileSync(path.join(exportDir, 'project.json'), JSON.stringify(sourceProject));
+  // hero.png itself is not written here: the bundle is incomplete.
+
+  const imported = await run('storage', 'importProject', 'Should not exist', './exported-missing');
+  assert.equal(imported.code, 0); // a plain { ok: false } result, not the lint-error exit path
+  const result = imported.json();
+  assert.equal(result.ok, false);
+  assert.match(result.error, new RegExp(media.fileName.replace('.', '\\.')));
+
+  const folders = (await run('storage', 'listProjects')).json();
+  assert.ok(!folders.some((f: { name: string }) => f.name === 'Should not exist'));
+});
+
+test('storage importProject refuses to import into an existing project name', async () => {
+  const { run, login, google, work } = setup();
+  await login();
+
+  const source = (await run('storage', 'createProject', 'Source3')).json();
+  const sourceProject = google.projectIn(source.id);
+  const exportDir = path.join(work, 'exported-collision');
+  fs.mkdirSync(exportDir);
+  fs.writeFileSync(path.join(exportDir, 'project.json'), JSON.stringify(sourceProject));
+
+  const taken = (await run('storage', 'createProject', 'Taken')).json();
+  const before = google.projectIn(taken.id);
+
+  const imported = await run('storage', 'importProject', 'Taken', './exported-collision');
+  const result = imported.json();
+  assert.equal(result.ok, false);
+  assert.match(result.error, /already exists/);
+  assert.deepEqual(google.projectIn(taken.id), before);
+});
+
+test('storage importProject --overwrite replaces an existing same-named project in place', async () => {
+  const { run, login, google, work } = setup();
+  await login();
+
+  // The project already there: its own media, which the overwriting import does not mention.
+  const taken = (await run('storage', 'createProject', 'Taken2')).json();
+  fs.writeFileSync(path.join(work, 'old.png'), PNG);
+  const oldMedia = (await run('media', 'upload', 'old.png', '--project', 'Taken2')).json();
+
+  // What's being imported over it: a different project, with its own media.
+  const source = (await run('storage', 'createProject', 'Source4')).json();
+  fs.writeFileSync(path.join(work, 'new.png'), PNG);
+  const newMedia = (await run('media', 'upload', 'new.png', '--project', 'Source4')).json();
+  const sourceProject = google.projectIn(source.id);
+
+  const exportDir = path.join(work, 'exported-overwrite');
+  fs.mkdirSync(exportDir);
+  fs.writeFileSync(path.join(exportDir, 'project.json'), JSON.stringify(sourceProject));
+  fs.writeFileSync(
+    path.join(exportDir, newMedia.fileName),
+    google.fileNamed(newMedia.fileName)!.content
+  );
+
+  const imported = await run(
+    'storage',
+    'importProject',
+    'Taken2',
+    './exported-overwrite',
+    '--overwrite',
+    'true'
+  );
+  assert.equal(imported.code, 0, imported.err);
+  const result = imported.json();
+  assert.equal(result.ok, true);
+
+  // Same folder reused, not a second "Taken2".
+  const folders = (await run('storage', 'listProjects')).json();
+  assert.equal(folders.filter((f: { name: string }) => f.name === 'Taken2').length, 1);
+
+  // Its project.json is now the imported one.
+  const nowProject = google.projectIn(taken.id);
+  assert.equal(nowProject.id, sourceProject.id);
+  assert.equal(nowProject.metadata.media[0].fileName, newMedia.fileName);
+
+  // The new file is there, and the old one it didn't ask about is simply left alone (not deleted).
+  const newFile = google
+    .liveFiles()
+    .find((f) => f.name === newMedia.fileName && f.parents.includes(taken.id));
+  assert.ok(newFile);
+  const oldFile = google
+    .liveFiles()
+    .find((f) => f.name === oldMedia.fileName && f.parents.includes(taken.id));
+  assert.ok(oldFile);
+});

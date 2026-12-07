@@ -50,6 +50,26 @@ export interface ComicBuilderDeps {
   flushStorageSave(): Promise<ActionResult>;
   /** Copy the open project (and its media) to another connection, overwriting a same-named folder there. */
   backupTo?(connectionId: string): Promise<ActionResult>;
+  /** Create a project folder named `name`; throws if one already exists with that name, unless
+   * `overwrite` is true, in which case the existing one is reused. */
+  ensureStorageFolder(
+    name: string,
+    connectionId?: string,
+    overwrite?: boolean
+  ): Promise<ProjectFolder>;
+  /** Upload a file under its exact given name — no renaming, no new id. Throws if that name is
+   * taken, unless `overwrite` is true, in which case the existing file is replaced. */
+  uploadStorageFile(
+    folderId: string,
+    fileName: string,
+    dataUrl: string,
+    mimeType: string,
+    overwrite?: boolean
+  ): Promise<void>;
+  /** First write of a freshly imported project's project.json (the folder has none yet). */
+  saveImportedProjectJson(folderId: string, project: ComicProject): Promise<string | null>;
+  /** Show a freshly imported project as the open project (switches to the editor; no-op screen in the CLI). */
+  showImportedProject(project: ComicProject, folder: ProjectFolder, version: string | null): void;
   uploadStorageMedia(
     name: string,
     dataUrl: string,
@@ -132,3 +152,23 @@ export interface VariationInput {
 
 /** Patch for variations.update(). Only the given fields change; imageIds replaces the list. */
 export type VariationPatch = Partial<VariationInput>;
+
+/** One file of an ImportBundle, addressed by the exact name project.json's metadata.media expects. */
+export interface ImportFile {
+  fileName: string;
+  dataUrl: string;
+  mimeType?: string;
+}
+/** Input for storage.importProject(): a project.json plus every file it references, read from a folder. */
+export interface ImportBundle {
+  projectJson: ComicProject | string;
+  files: ImportFile[];
+}
+
+/** One step of storage.importProject()'s progress, for a JavaScript caller's own status line and
+ * progress bar (not reachable from the CLI, which has no way to type a callback as an argument). */
+export interface ImportProgressEvent {
+  message: string;
+  done: number;
+  total: number;
+}

@@ -87,6 +87,41 @@ function readFileValue(cwd: string, given: string): FileValue {
   };
 }
 
+/**
+ * A folder holding project.json plus every file it references (storage.importProject's
+ * `bundle`): project.json read as text, and every other file in the folder read into a data:
+ * URL under its own name, the same shape the browser's folder picker builds client-side.
+ */
+function readDirectoryBundle(
+  cwd: string,
+  given: string
+): { projectJson: string; files: Array<{ fileName: string; dataUrl: string; mimeType: string }> } {
+  const dir = path.resolve(cwd, given);
+  let entries: string[];
+  try {
+    entries = fs.readdirSync(dir);
+  } catch {
+    throw new UsageError(`Cannot read the folder "${given}".`);
+  }
+  if (!entries.includes('project.json')) {
+    throw new UsageError(`"${given}" has no project.json.`);
+  }
+  const projectJson = fs.readFileSync(path.join(dir, 'project.json'), 'utf8');
+  const files = entries
+    .filter((entry) => entry !== 'project.json')
+    .filter((entry) => fs.statSync(path.join(dir, entry)).isFile())
+    .map((entry) => {
+      const bytes = fs.readFileSync(path.join(dir, entry));
+      const mimeType = detectMimeType(entry, bytes);
+      return {
+        fileName: entry,
+        dataUrl: `data:${mimeType};base64,${bytes.toString('base64')}`,
+        mimeType,
+      };
+    });
+  return { projectJson, files };
+}
+
 /** A value that starts with `@` is the name of a file to read; `@@` is a literal `@`. */
 function expandAt(cwd: string, value: string): string {
   if (value.startsWith('@@')) return value.slice(1);
@@ -132,6 +167,8 @@ function convert(param: ParamSpec, label: string, raw: string | true, cwd: strin
       }
     case 'file':
       return readFileValue(cwd, raw);
+    case 'directory':
+      return readDirectoryBundle(cwd, raw);
   }
 }
 

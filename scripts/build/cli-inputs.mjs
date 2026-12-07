@@ -13,6 +13,8 @@
  *   enum            one of `options` (a <select>)
  *   json            JSON, parsed before the call
  *   file            the path of a local file, sent as a data: URL
+ *   directory       the path of a local folder holding project.json plus every
+ *                   file it references, sent as { projectJson, files }
  *   object          `fields` (each a kind of its own), given as one flag per
  *                   field (`--title "..."`) or as a JSON object
  *
@@ -82,6 +84,21 @@ export const INPUTS = {
     connectionId: { ...CONNECTION_ID, optional: true },
   },
   'storage.openProject': { idOrName: { type: 'string', example: 'My first comic' } },
+  'storage.importProject': {
+    name: { type: 'string', example: 'My comic (import)' },
+    bundle: {
+      type: 'directory',
+      example: './exported-project',
+      help: 'Path to a folder holding project.json plus every file it references (e.g. one downloaded from Drive).',
+    },
+    connectionId: { ...CONNECTION_ID, optional: true },
+    overwrite: {
+      type: 'json',
+      optional: true,
+      example: 'true',
+      help: 'true to replace an existing same-named project there instead of refusing.',
+    },
+  },
   'storage.backupTo': { connectionId: CONNECTION_ID },
 
   'project.lint': {},

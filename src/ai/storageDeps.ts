@@ -181,6 +181,69 @@ export function createMediaDeps(host: MediaHost): MediaDeps {
 }
 
 /**
+ * Create a project folder for an import: unlike createOrOpenProject, this refuses outright when
+ * a folder with that name already exists, rather than opening or merging into it, since an
+ * import's files must land in an empty folder of their own — unless `overwrite` is true, in which
+ * case that existing folder is reused instead (its project.json and whichever files this import
+ * brings get replaced; see uploadReplacingFile). The caller is responsible for having warned
+ * about that before setting it.
+ */
+export async function ensureNewProjectFolder(
+  storage: Pick<StorageBackendImpl, 'listProjectFolders' | 'ensureProjectFolder'>,
+  name: string,
+  overwrite = false
+): Promise<ProjectFolder> {
+  const title = name.trim();
+  if (!title) throw new Error('Project name is required.');
+  if (!overwrite) {
+    const folders = await storage.listProjectFolders();
+    if (folders.some((f) => f.name === title)) {
+      throw new Error(`A project named "${title}" already exists. Pick a different name.`);
+    }
+  }
+  const folder = await storage.ensureProjectFolder(title);
+  return { id: folder.id, name: folder.name };
+}
+
+/**
+ * Upload `file` under its exact given name — no renaming to the storage naming rule, no new id.
+ * Used by storage.importProject to restore a project's media exactly as its project.json already
+ * references it. Throws if that name is already taken (should not happen in a freshly created folder).
+ */
+export async function uploadExactFile(
+  storage: Pick<StorageBackendImpl, 'uploadImage' | 'findFileByName'>,
+  folderId: string,
+  fileName: string,
+  dataUrl: string,
+  mimeType: string
+): Promise<void> {
+  if (await storage.findFileByName(folderId, fileName)) {
+    throw new Error(`"${fileName}" already exists in this project folder.`);
+  }
+  const file = dataUrlToFile(dataUrl, fileName, mimeType);
+  await storage.uploadImage(folderId, file, fileName);
+}
+
+/**
+ * Upload `file` under its exact given name, replacing (trashing first) any file already there by
+ * that name instead of refusing. Used by storage.importProject's overwrite path, into a folder
+ * that already existed before this import.
+ */
+export async function uploadReplacingFile(
+  storage: Pick<StorageBackendImpl, 'uploadImage' | 'findFileByName' | 'trashFile'>,
+  folderId: string,
+  fileName: string,
+  dataUrl: string,
+  mimeType: string
+): Promise<void> {
+  if (await storage.findFileByName(folderId, fileName)) {
+    await storage.trashFile(folderId, fileName);
+  }
+  const file = dataUrlToFile(dataUrl, fileName, mimeType);
+  await storage.uploadImage(folderId, file, fileName);
+}
+
+/**
  * Find or create the Drive folder for a project and its project.json. A
  * folder that already has a project is opened as it is; only a folder with no
  * project.json gets a fresh one, and no other error ever overwrites anything.

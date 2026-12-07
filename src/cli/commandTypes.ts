@@ -1,6 +1,14 @@
 /** How a parameter is typed on the command line (see scripts/build/cli-inputs.mjs). */
 export type ParamKind =
-  'string' | 'multiline' | 'number' | 'stringOrNumber' | 'enum' | 'json' | 'file' | 'object';
+  | 'string'
+  | 'multiline'
+  | 'number'
+  | 'stringOrNumber'
+  | 'enum'
+  | 'json'
+  | 'file'
+  | 'directory'
+  | 'object';
 
 export interface ParamSpec {
   name: string;

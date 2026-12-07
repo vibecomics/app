@@ -57,6 +57,8 @@ const kindLabel = (p: ParamSpec): string => {
       return 'json';
     case 'file':
       return 'file';
+    case 'directory':
+      return 'directory';
     case 'object':
       return 'json';
     default:

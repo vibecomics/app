@@ -4,6 +4,7 @@ import type { DeviceCodeInfo } from '../drive/driveClient';
 import type { ProjectFolder } from '../storage/types';
 import { GearIcon } from './Icons';
 import IconButton from './IconButton';
+import ImportProjectModal from './ImportProjectModal';
 import NewProjectModal from './NewProjectModal';
 import { openSettings } from './openSettings';
 import Spinner from './Spinner';
@@ -23,6 +24,7 @@ export default function ProjectTiles({
   deviceCode: DeviceCodeInfo | null;
 }) {
   const [showNewModal, setShowNewModal] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const opening = useBusy();
   const { connections } = useStorageConnections(projects, deviceCode);
@@ -52,32 +54,36 @@ export default function ProjectTiles({
             </button>
           </div>
         )}
-        <div className="row g-3">
-          {projects.map((folder) => (
-            <div
-              className="col-12 col-sm-6 col-md-4"
-              key={`${folder.connectionId ?? ''}:${folder.id}`}
-            >
-              <div className="card h-100 shadow-sm">
-                <div className="card-body d-flex flex-column">
-                  {folder.connectionLabel && (
-                    <span className="badge text-bg-secondary align-self-start mb-2 text-truncate">
-                      {folder.connectionLabel}
-                    </span>
-                  )}
-                  <h2 className="card-title h6 text-truncate">{folder.name}</h2>
-                  <button
-                    className="btn btn-primary mt-auto align-self-start"
-                    disabled={opening.busy}
-                    onClick={() => open(folder.id)}
-                  >
-                    {opening.busy && openingId === folder.id && <Spinner />}
-                    Open
-                  </button>
+        {projects.length > 0 && (
+          <div className="row g-3 mb-3">
+            {projects.map((folder) => (
+              <div
+                className="col-12 col-sm-6 col-md-4"
+                key={`${folder.connectionId ?? ''}:${folder.id}`}
+              >
+                <div className="card h-100 shadow-sm">
+                  <div className="card-body d-flex flex-column">
+                    {folder.connectionLabel && (
+                      <span className="badge text-bg-secondary align-self-start mb-2 text-truncate">
+                        {folder.connectionLabel}
+                      </span>
+                    )}
+                    <h2 className="card-title h6 text-truncate">{folder.name}</h2>
+                    <button
+                      className="btn btn-primary mt-auto align-self-start"
+                      disabled={opening.busy}
+                      onClick={() => open(folder.id)}
+                    >
+                      {opening.busy && openingId === folder.id && <Spinner />}
+                      Open
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
+        )}
+        <div className="row g-3">
           <div className="col-12 col-sm-6 col-md-4">
             <button
               className="card h-100 w-100 shadow-sm border-2 text-center p-4"
@@ -90,10 +96,29 @@ export default function ProjectTiles({
               <span className="fw-semibold">New project</span>
             </button>
           </div>
+          <div className="col-12 col-sm-6 col-md-4">
+            <button
+              className="card h-100 w-100 shadow-sm border-2 text-center p-4"
+              style={{ borderStyle: 'dashed', minHeight: 120 }}
+              disabled={liveCount === 0}
+              title={liveCount === 0 ? 'Connect a storage location in Settings first.' : undefined}
+              onClick={() => setShowImportModal(true)}
+            >
+              <span className="h1 mb-1">&#8593;</span>
+              <span className="fw-semibold">Import project</span>
+            </button>
+          </div>
         </div>
       </div>
       {showNewModal && (
         <NewProjectModal connections={connections} onClose={() => setShowNewModal(false)} />
+      )}
+      {showImportModal && (
+        <ImportProjectModal
+          connections={connections}
+          projects={projects}
+          onClose={() => setShowImportModal(false)}
+        />
       )}
     </div>
   );

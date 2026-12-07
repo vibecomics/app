@@ -66,6 +66,8 @@ import type {
   BubbleInput,
   BubblePatch,
   ComicBuilderDeps,
+  ImportBundle,
+  ImportProgressEvent,
   LayerInput,
   LayerOrder,
   LayerUpdate,
@@ -438,6 +440,105 @@ export function createComicBuilder(deps: ComicBuilderDeps) {
         return match
           ? deps.openStorageProject(match)
           : { ok: false, error: `No project folder "${idOrName}".` };
+      },
+
+      /**
+       * Import a project exported from somewhere else: create a project folder named `name`
+       * (refusing if one already exists in the target connection, unless `overwrite` is set),
+       * upload every file in `bundle.files` under its own exact name (no renaming, no new id —
+       * this is what keeps every layer's mediaId pointing at the right image), write
+       * bundle.projectJson as the folder's project.json, and open it. Every file
+       * bundle.projectJson's metadata.media references (by fileName and thumbnailFileName) must
+       * already be in bundle.files, or nothing is created. A JavaScript caller can also pass an
+       * AbortSignal (not a documented parameter): checked between files, so cancelling stops
+       * before the next upload rather than mid-file; whatever already uploaded stays as it is.
+       * @param name - The new project's name; becomes the project folder name. Must
+       *   not already exist in the target connection, unless overwrite is true.
+       * @param bundle - { projectJson, files }: projectJson is a ComicProject object
+       *   or its JSON string (validated the same way as project.load); files is every
+       *   file it references, as [{ fileName, dataUrl, mimeType? }].
+       * @param connectionId - Which connection (from storage.status()) to create it
+       *   in. Required when more than one is connected; with exactly one, that one
+       *   is used.
+       * @param overwrite - True to reuse an existing project folder of the same name instead of
+       *   refusing: its project.json and every file this bundle provides are replaced in place
+       *   (a file already there under one of those names is trashed first, same as media.upload's
+       *   replace would do). A file in the old folder that this bundle doesn't mention is left
+       *   alone. Defaults to false.
+       * @returns A promise resolving to { ok, error? } and, only on success, findings:
+       *   the result of project.lint() run on the imported project (errors first,
+       *   then warnings, then info; empty when nothing was found).
+       */
+      importProject: async (
+        name: string,
+        bundle: ImportBundle,
+        connectionId?: string,
+        overwrite?: boolean,
+        // A status line and progress bar, and a way to stop early, for a JavaScript caller (the
+        // browser's import dialog); not documented parameters, since the CLI has no way to type a
+        // callback or an AbortSignal as an argument.
+        onProgress?: (event: ImportProgressEvent) => void,
+        signal?: AbortSignal
+      ): Promise<ActionResult & { findings?: LintFinding[] }> => {
+        try {
+          const parsed: unknown =
+            typeof bundle.projectJson === 'string'
+              ? JSON.parse(bundle.projectJson)
+              : structuredClone(bundle.projectJson);
+          assertValidProject(parsed);
+          normalizeProject(parsed);
+
+          const available = new Set(bundle.files.map((f) => f.fileName));
+          const missing = new Set<string>();
+          for (const item of parsed.metadata.media) {
+            if (!available.has(item.fileName)) missing.add(item.fileName);
+            if (item.thumbnailFileName && !available.has(item.thumbnailFileName)) {
+              missing.add(item.thumbnailFileName);
+            }
+          }
+          if (missing.size > 0) {
+            return {
+              ok: false,
+              error: `Missing file(s) this project references: ${[...missing].join(', ')}.`,
+            };
+          }
+
+          const total = bundle.files.length;
+          onProgress?.({ message: `Creating project folder "${name}"...`, done: 0, total });
+          const folder = await deps.ensureStorageFolder(name, connectionId, overwrite);
+          for (const [i, file] of bundle.files.entries()) {
+            if (signal?.aborted) return { ok: false, error: 'Import cancelled.' };
+            onProgress?.({
+              message: `Uploading (${i + 1}/${total}) ${file.fileName}`,
+              done: i,
+              total,
+            });
+            await deps.uploadStorageFile(
+              folder.id,
+              file.fileName,
+              file.dataUrl,
+              file.mimeType || 'image/png',
+              overwrite
+            );
+          }
+          if (signal?.aborted) return { ok: false, error: 'Import cancelled.' };
+          onProgress?.({ message: 'Saving project.json...', done: total, total });
+          const version = await deps.saveImportedProjectJson(folder.id, parsed);
+          const findings = lintProject(parsed);
+          const errors = findings.filter((f) => f.severity === 'error').length;
+          const warnings = findings.filter((f) => f.severity === 'warning').length;
+          // Set before showImportedProject, which unmounts the tiles screen (and any modal on
+          // it) right away in the browser — this toast is the only place a human sees findings.
+          deps.setStatus(
+            errors || warnings
+              ? `Imported "${parsed.title}" — ${errors} error(s), ${warnings} warning(s). Run project.lint() for details.`
+              : `Imported "${parsed.title}".`
+          );
+          deps.showImportedProject(parsed, folder, version);
+          return { ok: true, findings };
+        } catch (e) {
+          return { ok: false, error: errorMessage(e) };
+        }
       },
 
       /**
