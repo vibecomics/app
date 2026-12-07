@@ -18,10 +18,8 @@ function topLevelName(file: File): string {
 
 /** Read a picked folder (a flat list of files, same shape the CLI reads from disk) into an
  * ImportBundle: project.json's text plus every other file as a data: URL under its own name. */
-async function readFolder(files: FileList): Promise<ImportBundle> {
-  const entries = [...files]
-    .map((file) => ({ file, name: topLevelName(file) }))
-    .filter((e) => e.name);
+async function readFolder(files: File[]): Promise<ImportBundle> {
+  const entries = files.map((file) => ({ file, name: topLevelName(file) })).filter((e) => e.name);
   const projectEntry = entries.find((e) => e.name === 'project.json');
   if (!projectEntry) throw new Error('This folder has no project.json.');
   const projectJson = await projectEntry.file.text();
@@ -82,9 +80,11 @@ export default function ImportProjectModal({
   }
 
   async function pickFolder(event: ChangeEvent<HTMLInputElement>) {
-    const files = event.target.files;
+    // Snapshotted into a plain array before the input is cleared below: current Chrome keeps
+    // `.files` live, so resetting `.value` empties this same FileList out from under us too.
+    const files = event.target.files ? Array.from(event.target.files) : [];
     event.target.value = '';
-    if (!files || files.length === 0) return;
+    if (files.length === 0) return;
     setError('');
     setBundle(null);
     setTitle(null);
