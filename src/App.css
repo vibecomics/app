@@ -238,7 +238,7 @@
 @media print {
   /* Backstop for App.tsx's beforeprint handler: whatever else is mounted (the editor, a status
      toast, ...) never prints, even if that handler hasn't swapped in the Print screen yet. */
-  #root > :not(.print-screen) {
+  #root > :not(.print-screen):not(.print-view) {
     display: none !important;
   }
 

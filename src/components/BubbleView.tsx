@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 import type { BubblePatch } from '../ai/deps';
 import type { Bubble } from '../types/comic';
@@ -165,6 +165,18 @@ export default function BubbleView({ bubble, canvasRef, canvasSize, editing }: P
     if (boxRef.current && textRef.current && width > 0)
       fitText(boxRef.current, textRef.current, bubble.kind);
   }, [bubble.text, bubble.kind, width, height]);
+
+  useEffect(() => {
+    const refit = () => {
+      if (boxRef.current && textRef.current) fitText(boxRef.current, textRef.current, bubble.kind);
+    };
+    window.addEventListener('beforeprint', refit);
+    window.addEventListener('afterprint', refit);
+    return () => {
+      window.removeEventListener('beforeprint', refit);
+      window.removeEventListener('afterprint', refit);
+    };
+  }, [bubble.kind]);
 
   const toPanel = (event: { clientX: number; clientY: number }) =>
     pointerPercent(canvasRef.current!, event);
