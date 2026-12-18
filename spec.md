@@ -72,7 +72,7 @@ Google Drive API (OAuth token, page memory)   — or —   S3-compatible bucket 
    otherwise calls `ComicBuilder.storage.save()`. Its size is fixed, so
    saving never moves the title. On mobile the navbar also has two Bootstrap
    dropdowns that open directly under their toggles: a hamburger at the left
-   (Open project, Preview this page, Print…, Close project) and a picker at the
+   (Open project, Preview this page, Export…, Close project) and a picker at the
    right showing the current tab. On desktop the tabs are a tab bar. Below
    the navbar the editor has four tabs — **Outline** (page-size preset and
    story outline), **Cast & Props** (two lists, Characters and
@@ -198,16 +198,18 @@ Google Drive API (OAuth token, page memory)   — or —   S3-compatible bucket 
    per-page, never the whole project. Entered via
    `ComicBuilder.page.preview()`, exited via `preview(false)`.
 
-5. **Print screen** (`print` boolean, local to `App.tsx`; not part of the
-   `ComicBuilder` API) — every page of the project, each at its real physical
-   size (`PrintView`, §13), for the browser's own print-to-PDF: a "Print…"
-   button calls `window.print()`, and the user picks "Save as PDF" (or a real
-   printer) in the OS dialog. The toolbar above it is hidden while printing
-   (Bootstrap's `.d-print-none`), so only the pages themselves print. The
-   Print button stays disabled, showing a loading count, until every page's
-   images have finished loading (`useImagesReady`): printing never starts on
-   a half-blank document. Entered from the navbar's hamburger menu, exited
-   with Close.
+5. **Export screen** (`ExportScreen`; `exportOpen` boolean, local to
+   `App.tsx`; not part of the `ComicBuilder` API) — every page of the
+   project, each at its real physical size (`PrintView`, §13): one screen for
+   every way to get the comic out of the browser. "Print…" calls
+   `window.print()`, and the user picks "Save as PDF" (or a real printer) in
+   the OS dialog; "Download CBZ…"/"Download EPUB…" rasterize these same
+   rendered pages instead (§13's "CBZ and EPUB"). The toolbar above it is
+   hidden while printing (Bootstrap's `.d-print-none`), so only the pages
+   themselves print. All three stay disabled, showing a loading count, until
+   every page's images have finished loading (`useImagesReady`): none of them
+   can start on a half-blank document. Entered from the navbar's hamburger
+   menu ("Export…"), exited with Close.
 
 **Status toasts.** Every status message ("Loading project…", "Opened …",
 "Project closed.", errors) is a `StatusToast`: a Bootstrap toast fixed to the
@@ -665,8 +667,9 @@ it's drawn comic content, it's custom CSS.
 - `src/App.tsx` — screen state, storage wiring (`ComicBuilderDeps`), toast.
 - `src/cli/` — the command line (section 13).
 - `src/components/` — one file per screen or widget, grouped by role:
-  screens (`SplashScreen`, `ProjectTiles`, `EditorScreen`, `PreviewScreen`, `PrintScreen`,
-  `PrintView`, `useImagesReady`), editor chrome (`EditorNavbar`, `SaveButton`, `StatusToast`,
+  screens (`SplashScreen`, `ProjectTiles`, `EditorScreen`, `PreviewScreen`, `ExportScreen`,
+  `PrintView`, `useImagesReady`, `exportCbz.ts`, `rasterizePage.ts`), editor chrome
+  (`EditorNavbar`, `SaveButton`, `StatusToast`,
   `DropdownMenu`), tabs (`PagesTab`, `OutlineTab`, `StoryTab`, `ReferenceImages`), the page
   canvas (`PageSheet`, `CutHandle`, `PanelView`, `LayerBox`, `BubbleView`, `CornerHandle`,
   `bubbleShape.ts`) and the inspector (`InspectorPane`, `BottomSheet`, `PanelInspector`, `BubblesSection`,
@@ -700,7 +703,9 @@ message, where, fix? }`, errors first; exposed as `project.lint()` and the
   combine two systems' saves (`merge.ts`) and `useProjectSaver`.
 - `src/types/comic.ts` — the data model; `src/utils/` — small shared helpers
   (`mediaKey.ts` derives the cache/lookup key for a `MediaItem` from its
-  `fileName`, `geometry.ts`, `drag.ts`, ...).
+  `fileName`, `geometry.ts`, `drag.ts`, ...). `src/utils/cbz/` is the
+  CBZ/EPUB archive logic shared by the Node export scripts and the browser's
+  own "Download CBZ/EPUB" (section 13).
 - `*.test.ts` files sit next to the code they test (`npm test`).
 
 ## 13. The command line (`vibecomics.mjs`)
@@ -765,3 +770,46 @@ own, as in the browser. Chrome is still a hard dependency of this one command (t
 rest of the CLI is plain Node against Drive/S3's REST APIs); `findChrome` looks in
 the usual install locations or `--chrome`/`VIBECOMICS_CHROME`, and fails with an
 install hint otherwise.
+
+**CBZ and EPUB.** Two more standalone programs sit next to `vibecomics.mjs`,
+bundled from `src/cli/cbzBin.ts`/`cbzMain.ts` and `epubBin.ts`/`epubMain.ts` to
+`public/vibecomics-to-cbz.mjs` and `public/vibecomics-to-epub.mjs`. Neither
+takes a storage connection or project folder of its own
+(`src/cli/openProjectSession.ts`): both open the project the normal CLI
+session already has — same state file, same `createNodeSession`, same device
+client — so a project already open via `vibecomics.mjs` needs no new login.
+Both render every page the same way `print` does: `src/cli/renderPages.ts`
+(factored out of `print.ts`'s old `serve()`, now `src/cli/renderServer.ts`,
+shared by both) drives the same headless Chrome through `window.renderPrintView`,
+waits for every `<img>` to finish loading, then — unlike `print`, which asks
+Chrome to print the whole document to one PDF — takes one `Page.captureScreenshot`
+per `.print-page` element (`captureBeyondViewport` plus a `clip.scale` computed
+from the requested output width against the CSS-fixed 96px/inch page size),
+giving one JPEG per page with no compositing code of its own. `cbzMain.ts`
+and `epubMain.ts` then just package those JPEGs: `src/utils/cbz/buildCbz.ts`
+zips them with `ComicInfo.xml`; `src/utils/cbz/buildEpub.ts` writes a
+fixed-layout EPUB 3 (`mimetype`, `META-INF/container.xml`, `content.opf`,
+`nav.xhtml`, one XHTML+JPEG pair per page) with Amazon's Kindle Panel View
+regions always written into each page's XHTML — one `app-amzn-magnify`
+div per panel, positioned by the panel's own `x`/`y`/`width`/`height`
+percentages (no separate per-panel image needed: the region just names the
+page's own image as its magnify target); this is the only EPUB this app
+writes. `src/utils/cbz/zip.ts` is a minimal
+zip writer (store, or deflate when a `deflate` function is passed); EPUB
+entries are always stored, since the OCF `mimetype` entry must be and keeping
+every entry that way keeps the writer identical on Node and in the browser.
+
+**The same two exports from the page**, "Download CBZ"/"Download EPUB" in
+`ExportScreen`'s toolbar (§2.5), cannot spawn their own Chrome to screenshot
+a page the way the Node scripts do, so `src/components/rasterizePage.ts`
+rasterizes each already-rendered `.print-page` element instead: it clones
+the live DOM node, inlines every `<img src="blob:...">` as a data URI first
+(an `<img>` loading an SVG won't reliably fetch other resources itself,
+blob: URLs included), wraps the clone in an SVG `<foreignObject>` with every
+same-origin stylesheet rule inlined (collected once from `document.styleSheets`
+and cached), loads that whole SVG as an `Image`, and draws it to a canvas at
+the requested output width — the same markup `window.print()` turns into
+the PDF, not a second, approximate renderer. `src/components/exportCbz.ts`
+calls this once per page and hands the resulting JPEGs to exactly the same
+`buildCbz`/`buildEpub` the Node scripts use, so the two paths can only
+disagree on how a page's pixels were made, never on the archive's structure.

@@ -231,7 +231,7 @@
   }
 }
 
-/* PrintScreen's chrome is fixed-position and scrolls internally so it fits any viewport on
+/* ExportScreen's chrome is fixed-position and scrolls internally so it fits any viewport on
    screen; neither survives printing (fixed content doesn't paginate, and a clipped, scrolling box
    would only print whatever page happened to be scrolled into view). Printing drops both, so
    every .print-page flows in normal document order and Chrome can paginate across all of them. */
@@ -243,7 +243,7 @@
   }
 
   /* !important: position-fixed/d-flex/flex-column/flex-grow-1/overflow-auto are Bootstrap
-     utility classes on these same elements (see PrintScreen.tsx), and Bootstrap's utilities are
+     utility classes on these same elements (see ExportScreen.tsx), and Bootstrap's utilities are
      themselves !important, so a plain override here would lose the cascade and leave the print
      screen fixed, clipped and scrolling — exactly the state this rule exists to undo. */
   .print-screen {

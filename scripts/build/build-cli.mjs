@@ -19,11 +19,17 @@ const esbuild = createRequire(path.join(ROOT, 'package.json'))('esbuild');
 
 const printAssets = await buildPrintAssets();
 
+// Entries that carry the print page's bundle (they render pages in real Chrome, like `print`).
+const CARRIES_PRINT_ASSETS = new Set(['bin.ts', 'cbzBin.ts', 'epubBin.ts']);
+
 const BUNDLES = [
   // The full command line.
   { entry: 'bin.ts', out: 'vibecomics.mjs' },
   // The standalone, long-running "generate every dirty image" script (see src/cli/generateMain.ts).
   { entry: 'generateBin.ts', out: 'vibecomics-generate.mjs' },
+  // The standalone CBZ- and EPUB-export scripts (see src/cli/cbzMain.ts, epubMain.ts).
+  { entry: 'cbzBin.ts', out: 'vibecomics-to-cbz.mjs' },
+  { entry: 'epubBin.ts', out: 'vibecomics-to-epub.mjs' },
 ];
 
 for (const { entry, out } of BUNDLES) {
@@ -37,7 +43,7 @@ for (const { entry, out } of BUNDLES) {
     target: 'node20',
     define: {
       ...googleDefines(),
-      ...(entry === 'bin.ts' && { __PRINT_ASSETS__: JSON.stringify(printAssets) }),
+      ...(CARRIES_PRINT_ASSETS.has(entry) && { __PRINT_ASSETS__: JSON.stringify(printAssets) }),
     },
     banner: {
       js: "#!/usr/bin/env node\nimport { createRequire as __vcCreateRequire } from 'node:module';\nconst require = __vcCreateRequire(import.meta.url);",

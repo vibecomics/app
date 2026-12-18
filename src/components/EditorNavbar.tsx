@@ -27,8 +27,8 @@ interface Props {
   conflictTabs: Set<EditorTab>;
   /** Reload the project from storage. */
   onRefresh: () => Promise<void>;
-  /** Open the whole-project print view. */
-  onPrint: () => void;
+  /** Open the whole-project export screen (print, or download CBZ/EPUB). */
+  onExport: () => void;
 }
 
 type OpenMenu = 'main' | 'tabs' | null;
@@ -43,7 +43,7 @@ export default function EditorNavbar({
   deviceCode,
   conflictTabs,
   onRefresh,
-  onPrint,
+  onExport,
 }: Props) {
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   // Opening the project list and closing a project (which saves first) go to storage.
@@ -78,7 +78,7 @@ export default function EditorNavbar({
         </DropdownItem>
         <DropdownItem onClick={openSettings}>Settings</DropdownItem>
         <DropdownItem onClick={() => cb().page.preview()}>Preview this page</DropdownItem>
-        <DropdownItem onClick={onPrint}>Print…</DropdownItem>
+        <DropdownItem onClick={onExport}>Export…</DropdownItem>
         {!wide && (
           <li>
             <button

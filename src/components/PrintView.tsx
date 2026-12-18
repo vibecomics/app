@@ -9,7 +9,7 @@ interface Props {
 
 /**
  * Every page of the project, each at its real physical size, one per printed sheet: what the
- * browser's own print-to-PDF turns into the comic's PDF (see PrintScreen). The CLI's `print`
+ * browser's own print-to-PDF turns into the comic's PDF (see ExportScreen). The CLI's `print`
  * command renders this exact component in headless Chrome and asks Chrome to print it, so this is
  * the only place page-to-PDF layout lives. Panel content (layers, bubbles, text-fit) is drawn by
  * the same PanelView the editor and the preview screen use; only the page/panel scaffolding here

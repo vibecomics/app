@@ -38,7 +38,8 @@ interface Props {
   /** The footer that shows the conflicts, while there are any. */
   conflictBar: ReactNode;
   onRefresh: () => Promise<void>;
-  onPrint: () => void;
+  /** Open the whole-project export screen (print, or download CBZ/EPUB). */
+  onExport: () => void;
 }
 
 /** Navbar, tab bar and the active tab, laid out to fill the viewport exactly. */
@@ -60,7 +61,7 @@ export default function EditorScreen({
   conflictPageIds,
   conflictBar,
   onRefresh,
-  onPrint,
+  onExport,
 }: Props) {
   const generationPanelOpen = useGenerationPanelOpen();
 
@@ -77,7 +78,7 @@ export default function EditorScreen({
           deviceCode={deviceCode}
           conflictTabs={conflictTabs}
           onRefresh={onRefresh}
-          onPrint={onPrint}
+          onExport={onExport}
         />
 
         <ul className="nav nav-tabs px-3 pt-2 bg-body border-bottom d-none d-md-flex mb-0">

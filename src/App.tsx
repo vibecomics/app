@@ -14,9 +14,9 @@ import ConflictBar from './components/ConflictBar';
 import EditorScreen from './components/EditorScreen';
 import type { EditorTab } from './components/editorTabs';
 import type { Selection } from './components/selection';
+import ExportScreen from './components/ExportScreen';
 import { clearMediaCache } from './components/mediaImages';
 import PreviewScreen from './components/PreviewScreen';
-import PrintScreen from './components/PrintScreen';
 import ProjectTiles from './components/ProjectTiles';
 import SettingsScreen from './components/SettingsScreen';
 import StatusToast from './components/StatusToast';
@@ -93,7 +93,7 @@ const storage = {
 export default function App() {
   const [screen, setScreen] = useState<Screen>('tiles');
   const [preview, setPreview] = useState(false);
-  const [printOpen, setPrintOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [project, setProject] = useState<ComicProject | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
   const [selection, setSelection] = useState<Selection>({ panelId: null });
@@ -117,8 +117,8 @@ export default function App() {
   const lastRouteRef = useRef<Route | null>(null);
   const startHashRef = useRef(window.location.hash);
   const startedRef = useRef(false);
-  const printOpenRef = useRef(false);
-  printOpenRef.current = printOpen;
+  const exportOpenRef = useRef(false);
+  exportOpenRef.current = exportOpen;
   const autoPrintRef = useRef(false);
 
   const clearStatus = useCallback(() => setStatusState(null), []);
@@ -210,7 +210,7 @@ export default function App() {
     setTab(view.tab);
     setSelection(view.selection);
     setPreview(false);
-    setPrintOpen(false);
+    setExportOpen(false);
   }
 
   function showProject(
@@ -239,7 +239,7 @@ export default function App() {
     selectPage(0);
     setSelection({ panelId: null });
     setPreview(false);
-    setPrintOpen(false);
+    setExportOpen(false);
     setTab('pages');
     saver.reset();
   }
@@ -414,15 +414,15 @@ export default function App() {
   // who opened it (a print started from the Print screen itself leaves it open, same as today).
   useEffect(() => {
     function onBeforePrint() {
-      if (!projectRef.current || printOpenRef.current) return;
+      if (!projectRef.current || exportOpenRef.current) return;
       autoPrintRef.current = true;
       setPreview(false);
-      setPrintOpen(true);
+      setExportOpen(true);
     }
     function onAfterPrint() {
       if (!autoPrintRef.current) return;
       autoPrintRef.current = false;
-      setPrintOpen(false);
+      setExportOpen(false);
     }
     window.addEventListener('beforeprint', onBeforePrint);
     window.addEventListener('afterprint', onAfterPrint);
@@ -471,7 +471,7 @@ export default function App() {
         setCurrentProject(replacement);
         selectPage(0);
         setPreview(false);
-        setPrintOpen(false);
+        setExportOpen(false);
         saver.markDirty();
       },
 
@@ -688,14 +688,14 @@ export default function App() {
     content = (
       <PreviewScreen project={project} page={currentPage} pageSize={project.metadata.pageSize} />
     );
-  } else if (project && printOpen) {
-    content = <PrintScreen project={project} onClose={() => setPrintOpen(false)} />;
+  } else if (project && exportOpen) {
+    content = <ExportScreen project={project} onClose={() => setExportOpen(false)} />;
   } else if (project) {
     content = (
       <EditorScreen
         project={project}
         pageIndex={pageIndex}
-        onPrint={() => setPrintOpen(true)}
+        onExport={() => setExportOpen(true)}
         tab={tab}
         onTabChange={setTab}
         selection={selection}

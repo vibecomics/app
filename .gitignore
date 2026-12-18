@@ -31,6 +31,8 @@ public/api.txt
 src/cli/commands.gen.ts
 public/vibecomics.mjs
 public/vibecomics-generate.mjs
+public/vibecomics-to-cbz.mjs
+public/vibecomics-to-epub.mjs
 
 # Default output of "vibecomics render"
 /render/

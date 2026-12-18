@@ -125,7 +125,23 @@ node vibecomics.mjs layers add <panelId> '{"prompt":"…"}'
 node vibecomics.mjs print --out comic.pdf
 # generate every dirty image (references, then layers/backgrounds, then panel images), with progress:
 node vibecomics-generate.mjs --service <image service url> --s3 <s3://key:secret@host:9000/bucket> --project "My comic"
+# a CBZ, or a fixed-layout EPUB with Amazon's Kindle Panel View, of the same open project:
+node vibecomics-to-cbz.mjs --out comic.cbz
+node vibecomics-to-epub.mjs --out comic.epub
 ```
+
+`vibecomics-to-cbz.mjs` and `vibecomics-to-epub.mjs` are two more standalone
+programs, deployed next to `vibecomics.mjs`
+(`https://vibecomics.github.io/app/vibecomics-to-cbz.mjs`,
+`.../vibecomics-to-epub.mjs`). Neither takes a storage connection of its
+own: both use whatever login and open project `vibecomics.mjs` already has
+in `~/.vibecomics`, and both render every page in Chrome exactly like
+`print` does for its PDF, so the three commands always agree on what the
+book looks like. The web app has the same two as "Download CBZ" /
+"Download EPUB" buttons on its own "Export…" screen (next to "Print…", in
+the editor's navbar menu) — those rasterize the exact same rendered page
+elements the browser itself already has on screen, instead of spawning
+Chrome, so they work without Node or Chrome installed anywhere.
 
 It is the same API as `window.ComicBuilder` in the app (see below), one command
 per function, printing JSON. The login (a refresh token) and the open project
